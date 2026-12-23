@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gga-observe"
+version = "0.1.0"
+description = "Open-source local observability, replay, and debugging harness for the Kaggle Generalist Gaming Agent (GGA) competition."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "httpx>=0.27",
+    "pillow>=10.0",
+    "numpy>=1.26",
+    "opencv-python>=4.9",
+    "pyyaml>=6.0",
+    "playwright>=1.44",
+]
+
+[project.scripts]
+gga-observe = "gga_observe.cli:serve_main"
+gga-observe-run = "gga_observe.cli:run_main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gga_observe = ["static/*"]

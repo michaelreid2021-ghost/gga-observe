@@ -1,0 +1,1953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GGA Arcade + Dev Console</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #121722;
+    --panel-2: #181f2e;
+    --border: #263044;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #a78bfa;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 13px; overflow: hidden;
+  }
+  .app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* Top bar */
+  .topbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .brand { font-weight: 700; font-size: 14px; letter-spacing: 0.3px; color: var(--accent); margin-right: 4px; }
+  .ctrl { display: flex; align-items: center; gap: 4px; }
+  .ctrl label { color: var(--muted); font-size: 10.5px; text-transform: uppercase; }
+  select, input[type="text"], input[type="number"] {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 5px; padding: 4px 7px; font-size: 12px; font-family: var(--mono);
+  }
+  input[type="number"] { width: 64px; }
+  input[type="text"] { width: 195px; }
+  button {
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+    border-radius: 5px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: #0ea5e9; border-color: #0284c7; color: #04131d; }
+  button.danger { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
+  .pill {
+    padding: 3px 8px; border-radius: 999px; font-size: 11px; font-family: var(--mono);
+    border: 1px solid var(--border); background: var(--bg); max-width: 320px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .pill.ok { border-color: #166534; color: #86efac; background: #052e16; }
+  .pill.err { border-color: #991b1b; color: #fca5a5; background: #450a0a; }
+  .pill.warn { border-color: #92400e; color: #fcd34d; background: #451a03; }
+  .spacer { flex: 1; }
+
+  /* Main split */
+  .main { display: grid; grid-template-columns: 1.15fr 0.85fr; flex: 1; min-height: 0; }
+  @media (max-width: 1100px) { .main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+
+  /* Left: Arcade */
+  .arcade-pane {
+    display: flex; flex-direction: column; border-right: 1px solid var(--border); min-height: 0; min-width: 0; background: #07090d;
+  }
+  .pane-head {
+    display: flex; align-items: center; gap: 8px; padding: 7px 12px;
+    background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap;
+  }
+  .pane-title { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+  .seg button { border: none; border-radius: 0; padding: 4px 9px; font-size: 11px; background: var(--bg); color: var(--muted); }
+  .seg button.active { background: var(--panel-2); color: var(--accent); }
+  .stage-wrap {
+    position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+    padding: 12px; overflow: hidden;
+  }
+  .screen-box {
+    position: relative; max-width: 100%; max-height: 100%; display: inline-flex;
+    border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: #000;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+  }
+  .screen-box img { display: block; max-width: 100%; max-height: calc(100vh - 210px); object-fit: contain; }
+  .overlay-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .input-hud {
+    position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none;
+  }
+  .key-badge {
+    background: rgba(11, 14, 20, 0.88); border: 1px solid var(--accent); color: #e0f2fe;
+    padding: 3px 8px; border-radius: 4px; font-family: var(--mono); font-size: 11px; font-weight: 700;
+  }
+  .placeholder {
+    color: var(--muted); text-align: center; padding: 32px; font-family: var(--mono); line-height: 1.6;
+  }
+  .timeline {
+    display: flex; align-items: center; gap: 6px; padding: 7px 10px;
+    background: var(--panel); border-top: 1px solid var(--border); min-height: 40px; min-width: 0;
+  }
+  .step-select {
+    flex: 1; min-width: 140px; max-width: 420px;
+  }
+  .turn-chip {
+    font-family: var(--mono); font-size: 11px; padding: 3px 8px; border-radius: 4px;
+    background: var(--bg); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; cursor: pointer;
+  }
+  .turn-chip.active { border-color: var(--accent); color: var(--text); background: #0c2438; }
+  .turn-chip.fail { border-color: var(--red); color: #fca5a5; background: #3b0a0a; }
+  .turn-chip.wrapup { border-color: var(--amber); }
+
+  /* Right: Dev Console */
+  .console-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); }
+  .tabs { display: flex; align-items: center; gap: 2px; padding: 6px 10px 0; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .tab {
+    padding: 7px 12px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer;
+    border-bottom: 2px solid transparent; background: transparent; border-top: none; border-left: none; border-right: none; border-radius: 0;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab.has-error { color: #fca5a5; }
+  .tab-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .hidden { display: none !important; }
+
+  .card {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px; overflow: hidden;
+    flex-shrink: 0;
+  }
+  .card-h {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 10px; background: var(--panel-2); border-bottom: 1px solid var(--border);
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted);
+  }
+  details.card > summary.card-h {
+    list-style: none; cursor: pointer; user-select: none;
+  }
+  details.card > summary.card-h::-webkit-details-marker { display: none; }
+  details.card > summary.card-h .card-title::before {
+    content: "▸ "; color: var(--accent); display: inline-block; width: 14px;
+  }
+  details.card[open] > summary.card-h .card-title::before { content: "▾ "; }
+  details.card:not([open]) > summary.card-h { border-bottom: none; }
+  .card-b { padding: 10px; }
+  .card-b.resizable { resize: vertical; overflow: auto; min-height: 76px; }
+  .attempt-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 5px;
+    padding: 8px 10px; margin-bottom: 8px; font-family: var(--mono); font-size: 11.5px;
+  }
+  .attempt-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+    margin-bottom: 4px;
+  }
+  .tag {
+    display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10.5px;
+    font-family: var(--mono); font-weight: 700; border: 1px solid var(--border); background: var(--bg);
+  }
+  .tag.red { border-color: #991b1b; color: #fca5a5; background: #3b0a0a; }
+  .tag.amber { border-color: #92400e; color: #fcd34d; background: #3b1d06; }
+  .tag.cyan { border-color: #0369a1; color: #7dd3fc; background: #082f49; }
+  .tag.green { border-color: #166534; color: #86efac; background: #052e16; }
+  .engine-row {
+    border-bottom: 1px solid #161d2b; padding: 6px 8px; font-family: var(--mono); font-size: 11px;
+  }
+  .engine-row.has-trans { background: rgba(56, 189, 248, 0.06); }
+  .screen-box.human-interactive { cursor: crosshair; box-shadow: 0 0 0 2px rgba(56,189,248,0.5), 0 12px 40px rgba(0,0,0,0.6); }
+  pre {
+    margin: 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.45;
+    white-space: pre-wrap; word-break: break-word; color: #dbeafe;
+  }
+  .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+  .kv { background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 6px 8px; }
+  .kv .k { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .kv .v { font-family: var(--mono); font-size: 12px; margin-top: 2px; color: var(--text); }
+  .sent-thumb {
+    max-width: 100%; max-height: 220px; border: 1px solid var(--border); border-radius: 4px; display: block;
+  }
+  .summary-banner {
+    background: #072217; border: 1px solid var(--green); border-radius: 6px; padding: 10px 12px; color: #d1fae5;
+  }
+  .summary-banner h4 { margin: 0 0 6px 0; font-size: 13px; color: #6ee7b7; }
+  .error-banner {
+    background: #350b0b; border: 1px solid var(--red); border-radius: 6px; padding: 10px 12px; color: #fecaca;
+  }
+  .error-banner h4 { margin: 0 0 6px 0; font-size: 13px; color: #fca5a5; }
+  .log-line {
+    font-family: var(--mono); font-size: 11px; padding: 4px 6px; border-bottom: 1px solid #161d2b;
+  }
+  .log-line.err { color: #fca5a5; background: #260a0a; }
+  .log-line.ok { color: #86efac; }
+  .log-line.info { color: #93c5fd; }
+  details summary { cursor: pointer; color: var(--accent); font-size: 11px; font-family: var(--mono); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <span class="brand">GGA OBSERVE</span>
+    <div class="ctrl">
+      <label>Game</label>
+      <select id="gameSelect"></select>
+    </div>
+    <div class="ctrl">
+      <label>Server</label>
+      <select id="serverPreset" title="Quick-switch llama-server endpoint">
+        <option value="http://100.85.48.76:8080">Qwen3.8-27B (:8080)</option>
+        <option value="http://100.85.48.76:9931">Qwen4-35B-A3B (:9931)</option>
+        <option value="__custom__">Custom URL</option>
+      </select>
+      <input id="serverUrl" type="text" value="http://100.85.48.76:8080" />
+      <button id="checkServerBtn" title="Verify /props vision capability">Check</button>
+    </div>
+    <div class="ctrl">
+      <label>Sec</label>
+      <input id="playSeconds" type="number" value="1800" min="5" />
+    </div>
+    <div class="ctrl">
+      <label>WrapSec</label>
+      <input id="wrapUpSeconds" type="number" value="120" min="0" />
+    </div>
+    <div class="ctrl">
+      <label>HistImgs</label>
+      <input id="maxHistImages" type="number" value="3" min="1" max="16" />
+    </div>
+    <div class="ctrl">
+      <label>HistTurns</label>
+      <input id="maxHistTurns" type="number" value="24" min="1" max="100" />
+    </div>
+    <div class="ctrl">
+      <label>ImgDim</label>
+      <input id="maxImageDim" type="number" value="768" min="128" max="2048" />
+    </div>
+    <div class="ctrl">
+      <label>MaxTok</label>
+      <input id="maxTokens" type="number" value="2048" min="64" max="16384" />
+    </div>
+    <div class="ctrl">
+      <label>SynthTok</label>
+      <input id="synthMaxTokens" type="number" value="16384" min="256" max="64000" title="Dedicated completion token budget for memory synthesis" />
+    </div>
+    <div class="ctrl">
+      <label>Think</label>
+      <select id="thinkingLevel">
+        <option value="off">off</option>
+        <option value="low" selected>low</option>
+        <option value="medium">medium</option>
+        <option value="high">high</option>
+        <option value="xhigh">xhigh</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>Synth</label>
+      <select id="synthThinkingLevel">
+        <option value="off">off</option>
+        <option value="low">low</option>
+        <option value="medium" selected>medium</option>
+        <option value="high">high</option>
+        <option value="xhigh">xhigh</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>Every</label>
+      <input id="synthEveryTurns" type="number" value="5" min="0" max="100" title="Synthesize memory every N turns (0 = manual only)" />
+    </div>
+    <div class="ctrl">
+      <label><input id="blindChk" type="checkbox" checked title="Strip game_id/title/genre from obs.info" /> Blind</label>
+    </div>
+    <div class="ctrl">
+      <label><input id="humanModeChk" type="checkbox" title="Play manually in headed Chromium (or click/type on Arcade View) without llama-server and record full GGA engine telemetry" /> Human</label>
+    </div>
+    <div class="ctrl">
+      <label><input id="headlessChk" type="checkbox" checked /> Headless</label>
+    </div>
+    <button id="startBtn" class="primary">Start Run</button>
+    <button id="stopBtn" class="danger" disabled>Stop</button>
+    <button id="synthBtn" disabled title="Queue memory synthesis after current turn">Synthesize Now</button>
+    <div class="spacer"></div>
+    <div class="ctrl">
+      <label>Saved</label>
+      <select id="runsSelect"><option value="">-- live / select run --</option></select>
+      <button id="continueRunBtn" disabled title="Start a new run continuing from the selected saved run's Playbook, attempt history, and Calibration">Continue Run</button>
+    </div>
+    <span id="serverPill" class="pill">Checking server...</span>
+  </div>
+
+  <div class="main">
+    <!-- LEFT: ARCADE VIEW -->
+    <div class="arcade-pane">
+      <div class="pane-head">
+        <span class="pane-title">Arcade View</span>
+        <span id="runStatePill" class="pill">IDLE</span>
+        <span id="fsmStatePill" class="pill">FSM: IDLE</span>
+        <span id="batchPill" class="pill warn hidden"></span>
+        <span id="clockPill" class="pill">t=0.0s | rem=? | turn 0</span>
+        <div class="spacer"></div>
+        <div class="seg">
+          <button id="modeLiveBtn" class="active">Live Arcade Feed</button>
+          <button id="modeAiBtn">Exact AI Frame</button>
+        </div>
+        <label style="display:flex;align-items:center;gap:4px;color:var(--muted);font-size:11px;">
+          <input id="gridChk" type="checkbox" checked /> 0-999 Grid &amp; Target
+        </label>
+      </div>
+
+      <div class="stage-wrap">
+        <div id="placeholder" class="placeholder">
+          Select a game and click <b>Start Run</b> to watch the game live alongside the multi-turn AI Dev Console.<br/>
+          Or pick a saved run from <b>Saved</b> in the top-right to replay every turn.
+        </div>
+        <div id="screenBox" class="screen-box hidden" tabindex="0" title="In Human mode, play directly in the Chromium window OR click/type here to send inputs">
+          <img id="arcadeImg" alt="Game frame" />
+          <svg id="overlaySvg" class="overlay-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+          <div id="inputHud" class="input-hud"></div>
+        </div>
+      </div>
+
+      <div id="timeline" class="timeline">
+        <button id="pinLiveBtn" class="turn-chip active">LIVE</button>
+        <button id="stepPrevBtn" class="turn-chip" disabled>&lt; Prev</button>
+        <select id="stepSelect" class="step-select" disabled><option value="">-- no steps yet --</option></select>
+        <button id="stepNextBtn" class="turn-chip" disabled>Next &gt;</button>
+        <span id="stepCountLabel" style="font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap;">0 steps</span>
+      </div>
+    </div>
+
+    <!-- RIGHT: DEV CONSOLE -->
+    <div class="console-pane">
+      <div class="tabs">
+        <button class="tab active" data-tab="sent">Sent to AI</button>
+        <button class="tab" data-tab="response">AI Response</button>
+        <button class="tab" data-tab="memory" id="memoryTabBtn">Memory / Playbook</button>
+        <button class="tab" data-tab="engine" id="engineTabBtn">Engine Events</button>
+        <button class="tab" data-tab="lab" id="labTabBtn">Reflex Lab</button>
+        <button class="tab" data-tab="errors" id="errorsTabBtn">Console / Errors</button>
+      </div>
+
+      <!-- TAB 1: SENT TO AI -->
+      <div id="tab-sent" class="tab-body">
+        <div id="sentEmpty" class="placeholder">Waiting for first turn...</div>
+        <div id="sentContent" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="kv-grid" id="sentMetrics"></div>
+          <div class="card">
+            <div class="card-h"><span>Images Sent to AI</span><span id="sentImgInfo"></span></div>
+            <div class="card-b" id="sentImagesWrap" style="display:flex;flex-wrap:wrap;gap:8px;"><img id="sentThumb" class="sent-thumb" /></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><span id="latestMsgTitle">Latest Message Sent</span><span id="wrapUpBadge"></span></div>
+            <div class="card-b"><pre id="latestMsgPre"></pre></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><span>Observation State (obs.held &amp; obs.last_action)</span></div>
+            <div class="card-b"><pre id="obsStatePre"></pre></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><span>Full Multi-Turn Thread Sent to AI (Images Redacted)</span></div>
+            <div class="card-b">
+              <details>
+                <summary>Expand full conversation messages[] JSON</summary>
+                <pre id="rawReqPre" style="margin-top:8px;"></pre>
+              </details>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: AI RESPONSE -->
+      <div id="tab-response" class="tab-body hidden">
+        <div id="summaryBanner" class="summary-banner hidden">
+          <h4>Episode Wrap-Up Summary (Best Score &amp; Final Report)</h4>
+          <pre id="summaryPre" style="color:#ecfdf5;"></pre>
+        </div>
+        <div id="respEmpty" class="placeholder">Waiting for AI response...</div>
+        <div id="respContent" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="kv-grid" id="respMetrics"></div>
+          <div class="card">
+            <div class="card-h"><span>Parsed Tool Call (Normalized 0-999 vs Pixel Coords) &amp; Game Verdict</span></div>
+            <div class="card-b"><pre id="parsedActionPre"></pre></div>
+          </div>
+          <div class="card hidden" id="batchExecCard">
+            <div class="card-h"><span>Turn Batch Execution (execute_path)</span><span id="batchExecBadge"></span></div>
+            <div class="card-b" id="batchExecBody"></div>
+          </div>
+          <div class="card hidden" id="noteCard">
+            <div class="card-h"><span>Field Note Taken (take_notes)</span></div>
+            <div class="card-b"><pre id="notePre"></pre></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><span>Model Thinking (reasoning_content)</span></div>
+            <div class="card-b"><pre id="reasoningPre"></pre></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><span>Assistant Text &amp; Raw Tool Call</span></div>
+            <div class="card-b"><pre id="rawRespPre"></pre></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: MEMORY / PLAYBOOK -->
+      <div id="tab-memory" class="tab-body hidden">
+        <details class="card collapsible" open>
+          <summary class="card-h"><span class="card-title">Reflex Strategy Ledger (200ms Local Loop)</span><span id="strategyBadge">none</span></summary>
+          <div class="card-b resizable" id="strategyBody" style="height:260px;"><div class="placeholder" style="padding:12px;">No real-time reflex strategy generated yet.</div></div>
+        </details>
+        <details class="card collapsible" open>
+          <summary class="card-h"><span class="card-title">Live Distilled Playbook ("No Pickles" Invariants)</span><span id="playbookVersionBadge">v0</span></summary>
+          <div class="card-b resizable" id="playbookBody" style="height:260px;"><div class="placeholder" style="padding:12px;">No playbook synthesized yet.</div></div>
+        </details>
+        <details class="card collapsible" open>
+          <summary class="card-h"><span class="card-title">Synthesis Passes</span><span id="synthCountBadge">0</span></summary>
+          <div class="card-b resizable" id="synthHistoryBody" style="height:180px;"><div class="placeholder" style="padding:12px;">Synthesizes automatically every N turns or when you click Synthesize Now.</div></div>
+        </details>
+        <details class="card collapsible">
+          <summary class="card-h"><span class="card-title">Calibration &amp; Controller HAL</span><span id="calibBadge">not calibrated</span></summary>
+          <div class="card-b resizable" id="calibBody" style="height:240px;"><div class="placeholder" style="padding:12px;">Waiting for calibration...</div></div>
+        </details>
+      </div>
+
+      <!-- TAB 4: ENGINE EVENTS -->
+      <div id="tab-engine" class="tab-body hidden">
+        <div class="kv-grid" id="engineKpis">
+          <div class="kv"><div class="k">Tick / Frame</div><div class="v">-</div></div>
+          <div class="kv"><div class="k">Elapsed / Rem</div><div class="v">-</div></div>
+          <div class="kv"><div class="k">Terminal</div><div class="v">-</div></div>
+          <div class="kv"><div class="k">Frame Diff</div><div class="v">-</div></div>
+          <div class="kv"><div class="k">Held</div><div class="v">-</div></div>
+        </div>
+        <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:220px;">
+          <div class="card-h">
+            <span>Engine Telemetry Stream (engine_telemetry.jsonl)</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span id="engineCountBadge">0 ticks</span>
+              <label style="display:flex;align-items:center;gap:4px;font-weight:500;text-transform:none;cursor:pointer;">
+                <input id="engineTransOnlyChk" type="checkbox" checked /> Transitions Only
+              </label>
+              <button id="clearEngineBtn" style="padding:2px 6px;font-size:10px;">Clear</button>
+            </div>
+          </div>
+          <div id="engineEventsList" style="overflow-y:auto;flex:1;">
+            <div class="placeholder" style="padding:16px;">Start a run (or check <b>Human</b> mode) to inspect raw GGA engine ticks &amp; state transitions.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 5: REFLEX LAB (DROP-IN CUSTOM POLICY + SPRITE OVERRIDES, ZERO LLM) -->
+      <div id="tab-lab" class="tab-body hidden">
+        <div class="card">
+          <div class="card-h">
+            <span>Drop-In Reflex Sandbox (Zero LLM — Uses Selected Saved Run's Calibration)</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button id="labLoadBestBtn" style="padding:3px 8px;font-size:11px;" title="Load the pinned Best Champion reflex policy from the selected Saved Run">Load Best Champion</button>
+              <button id="labLoadFromRunBtn" style="padding:3px 8px;font-size:11px;" title="Pull latest policy_code & calibrated entities from the currently selected Saved Run">Load Latest</button>
+              <button id="labRunBtn" class="primary" style="padding:3px 10px;font-size:11px;">Run 1 Round (No LLM)</button>
+            </div>
+          </div>
+          <div class="card-b" style="display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:11px;color:var(--muted);" id="labCalibSource">Select a calibrated run in the top-right <b>Saved</b> dropdown to supply EntityTracker templates &amp; ControllerHAL bindings.</div>
+            <label style="font-size:11px;color:var(--muted);text-transform:uppercase;">def policy(tracker, hal, mem): <span style="text-transform:none;">(AST-sandboxed, pre-injected <code>math</code>, supports <code>hal.aim(..., pulses=2)</code> / <code>hal.hold(..., tap_keys=..., pulses=2)</code>)</span></label>
+            <textarea id="labPolicyCode" spellcheck="false" style="width:100%;height:310px;resize:vertical;background:var(--bg);color:#e2e8f0;border:1px solid var(--border);border-radius:6px;padding:8px;font-family:var(--mono);font-size:12px;line-height:1.45;">def policy(tracker, hal, mem):
+    p = tracker.player()
+    if p is not None:
+        mem['px'], mem['py'] = p['x'], p['y']
+    px, py = mem.get('px', 500), mem.get('py', 500)
+    tgt = tracker.nearest('avoid') or tracker.nearest('shoot')
+    if tgt is not None:
+        return hal.aim(tgt['x'], tgt['y'], fire=True)
+    return hal.skip()
+</textarea>
+            <details>
+              <summary style="cursor:pointer;font-size:11.5px;color:var(--accent);">Optional Sprite Detector Overrides (entity_updates JSON: remove / upsert)</summary>
+              <textarea id="labEntityUpdates" spellcheck="false" placeholder='{"remove": [], "upsert": [{"name": "my_sprite", "role": "avoid", "bbox": [100, 100, 140, 140], "can_rotate_or_flip": true, "frame_source": "calib_latest.jpg"}]}' style="width:100%;height:110px;margin-top:6px;resize:vertical;background:var(--bg);color:#e2e8f0;border:1px solid var(--border);border-radius:6px;padding:8px;font-family:var(--mono);font-size:11.5px;"></textarea>
+            </details>
+            <details>
+              <summary style="cursor:pointer;font-size:11.5px;color:var(--muted);">Inspect Active Run's Calibrated Entities &amp; Observables</summary>
+              <pre id="labEntitiesRef" style="margin-top:6px;max-height:180px;overflow:auto;">(Select a saved run to inspect its calibrated entities)</pre>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 6: CONSOLE / ERRORS -->
+      <div id="tab-errors" class="tab-body hidden">
+        <div id="failClosedBox" class="error-banner hidden"></div>
+        <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:180px;">
+          <div class="card-h"><span>Event Console</span><button id="clearLogBtn" style="padding:2px 6px;font-size:10px;">Clear</button></div>
+          <div id="eventLog" style="overflow-y:auto;flex:1;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const state = {
+  viewMode: "live",
+  running: false,
+  pinnedLive: true,
+  selectedTurnIdx: null,
+  turns: new Map(),
+  llmCalls: new Map(),
+  liveFrameUrl: null,
+  activeRunId: null,
+  nCtx: null,
+  fsmState: "IDLE",
+  calibration: null,
+  activeStrategy: null,
+  activeBatch: null,
+  reflexAttempts: [],
+  liveDetections: null,
+  lastDispatchedAction: null,
+  selectedCallIdx: null,
+  playbook: null,
+  syntheses: [],
+  engineEvents: [],
+  humanMode: false,
+  summary: null,
+  error: null,
+};
+
+const el = (id) => document.getElementById(id);
+
+function setFsmPill(text, mode = "") {
+  state.fsmState = text;
+  const p = el("fsmStatePill");
+  p.textContent = `FSM: ${text}`;
+  p.className = "pill" + (mode ? ` ${mode}` : "");
+}
+
+function logEvent(msg, cls = "info") {
+  const line = document.createElement("div");
+  line.className = `log-line ${cls}`;
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  const container = el("eventLog");
+  container.appendChild(line);
+  container.scrollTop = container.scrollHeight;
+}
+
+function setRunPill(text, mode = "") {
+  const p = el("runStatePill");
+  p.textContent = text;
+  p.className = "pill" + (mode ? ` ${mode}` : "");
+}
+
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  ["sent", "response", "memory", "engine", "lab", "errors"].forEach((t) => el(`tab-${t}`).classList.toggle("hidden", t !== name));
+}
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+
+el("humanModeChk").addEventListener("change", () => {
+  if (el("humanModeChk").checked) {
+    el("headlessChk").checked = false;
+  }
+});
+el("engineTransOnlyChk").addEventListener("change", renderEnginePane);
+el("clearEngineBtn").addEventListener("click", () => {
+  state.engineEvents = [];
+  renderEnginePane();
+});
+
+el("modeLiveBtn").addEventListener("click", () => {
+  state.viewMode = "live";
+  el("modeLiveBtn").classList.add("active");
+  el("modeAiBtn").classList.remove("active");
+  renderArcadeScreen();
+});
+el("modeAiBtn").addEventListener("click", () => {
+  state.viewMode = "ai";
+  el("modeAiBtn").classList.add("active");
+  el("modeLiveBtn").classList.remove("active");
+  renderArcadeScreen();
+});
+el("gridChk").addEventListener("change", renderArcadeScreen);
+el("pinLiveBtn").addEventListener("click", () => {
+  state.pinnedLive = true;
+  state.selectedTurnIdx = null;
+  state.selectedCallIdx = null;
+  updateTimelineSelection();
+  renderAll();
+});
+el("clearLogBtn").addEventListener("click", () => { el("eventLog").innerHTML = ""; });
+
+function getDisplayTurn() {
+  if (state.selectedTurnIdx !== null && state.turns.has(state.selectedTurnIdx)) {
+    return state.turns.get(state.selectedTurnIdx);
+  }
+  const keys = Array.from(state.turns.keys()).sort((a, b) => a - b);
+  return keys.length ? state.turns.get(keys[keys.length - 1]) : null;
+}
+
+function getDisplayCall() {
+  if (state.selectedCallIdx !== null && state.llmCalls.has(state.selectedCallIdx)) {
+    return state.llmCalls.get(state.selectedCallIdx);
+  }
+  const keys = Array.from(state.llmCalls.keys()).sort((a, b) => a - b);
+  return keys.length ? state.llmCalls.get(keys[keys.length - 1]) : null;
+}
+
+function renderArcadeScreen() {
+  const turn = getDisplayTurn();
+  const call = getDisplayCall();
+  const imgEl = el("arcadeImg");
+  let src = null;
+  let isLiveStream = false;
+
+  if (state.running && state.pinnedLive && state.viewMode === "live" && state.activeRunId) {
+    src = `/api/live/stream?run=${encodeURIComponent(state.activeRunId)}`;
+    isLiveStream = true;
+  } else if (state.viewMode === "ai") {
+    if (call && Array.isArray(call.image_names) && call.image_names.length && state.activeRunId) {
+      const lastImg = call.image_names[call.image_names.length - 1];
+      src = `/api/runs/${encodeURIComponent(state.activeRunId)}/images/${encodeURIComponent(lastImg)}`;
+    } else if (turn) {
+      src = turn.sent_image_b64 ? `data:image/jpeg;base64,${turn.sent_image_b64}` : turn.sent_url || null;
+    }
+  } else if (!state.pinnedLive && turn) {
+    src = turn.raw_image_b64 ? `data:image/jpeg;base64,${turn.raw_image_b64}` : turn.raw_url || null;
+  } else if (!state.pinnedLive && call && Array.isArray(call.image_names) && call.image_names.length && state.activeRunId) {
+    const lastImg = call.image_names[call.image_names.length - 1];
+    src = `/api/runs/${encodeURIComponent(state.activeRunId)}/images/${encodeURIComponent(lastImg)}`;
+  } else if (state.liveFrameUrl) {
+    src = state.liveFrameUrl;
+  } else if (turn) {
+    src = turn.raw_image_b64 ? `data:image/jpeg;base64,${turn.raw_image_b64}` : turn.raw_url || null;
+  } else if (call && Array.isArray(call.image_names) && call.image_names.length && state.activeRunId) {
+    const lastImg = call.image_names[call.image_names.length - 1];
+    src = `/api/runs/${encodeURIComponent(state.activeRunId)}/images/${encodeURIComponent(lastImg)}`;
+  }
+
+  if (!src) {
+    delete imgEl.dataset.streamKey;
+    el("placeholder").classList.remove("hidden");
+    el("screenBox").classList.add("hidden");
+    return;
+  }
+  el("placeholder").classList.add("hidden");
+  el("screenBox").classList.remove("hidden");
+  el("screenBox").classList.toggle("human-interactive", Boolean(state.humanMode && state.running));
+  if (isLiveStream) {
+    if (imgEl.dataset.streamKey !== src) {
+      imgEl.dataset.streamKey = src;
+      imgEl.src = src;
+    }
+  } else {
+    delete imgEl.dataset.streamKey;
+    imgEl.src = src;
+  }
+  renderArcadeOverlay(turn);
+}
+
+function renderArcadeOverlay(turn = getDisplayTurn()) {
+  const svg = el("overlaySvg");
+  const hud = el("inputHud");
+  svg.innerHTML = "";
+  hud.innerHTML = "";
+
+  if (!el("gridChk").checked) return;
+
+  // Map 0-999 normalized coordinates into the 0-1000 SVG space (accounting for crop when viewing raw viewport)
+  let boxLeft = 0, boxTop = 0, boxW = 1000, boxH = 1000;
+  const contentBox = turn?.record?.content_box || state.liveDetections?.content_box || state.calibration?.content_box;
+  const imgEl = el("arcadeImg");
+  const vp = turn?.record?.viewport || state.liveDetections?.viewport || (imgEl.naturalWidth > 0 ? { width: imgEl.naturalWidth, height: imgEl.naturalHeight } : null);
+  if (state.viewMode !== "ai" && Array.isArray(contentBox) && vp && vp.width > 0 && vp.height > 0) {
+    const [x0, y0, x1, y1] = contentBox;
+    boxLeft = (x0 / vp.width) * 1000;
+    boxTop = (y0 / vp.height) * 1000;
+    boxW = ((x1 - x0) / vp.width) * 1000;
+    boxH = ((y1 - y0) / vp.height) * 1000;
+    if (boxLeft > 1 || boxTop > 1 || boxW < 999 || boxH < 999) {
+      svg.innerHTML += `<rect x="${boxLeft}" y="${boxTop}" width="${boxW}" height="${boxH}" fill="none" stroke="rgba(167,139,250,0.45)" stroke-width="2" stroke-dasharray="8,4"/>`;
+    }
+  }
+  const mapX = (nx) => boxLeft + (nx / 1000) * boxW;
+  const mapY = (ny) => boxTop + (ny / 1000) * boxH;
+
+  if (state.calibration?.world_spec) {
+    const ws = state.calibration.world_spec;
+    (ws.observables || []).forEach((o) => {
+      if (!Array.isArray(o.bbox) || o.bbox.length !== 4) return;
+      const [bx0, by0, bx1, by1] = o.bbox;
+      const rx = mapX(bx0), ry = mapY(by0), rw = mapX(bx1) - rx, rh = mapY(by1) - ry;
+      svg.innerHTML += `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="none" stroke="#eab308" stroke-width="1.8" stroke-dasharray="4,3"/>`;
+      svg.innerHTML += `<text x="${rx + 2}" y="${Math.max(ry - 3, 12)}" fill="#fde047" font-size="11" font-family="monospace">${escapeHtml(o.label || o.name)}</text>`;
+    });
+    if (!state.liveDetections) {
+      (ws.entities || []).forEach((ent) => {
+        if (!Array.isArray(ent.bbox) || ent.bbox.length !== 4) return;
+        const [bx0, by0, bx1, by1] = ent.bbox;
+        const rx = mapX(bx0), ry = mapY(by0), rw = mapX(bx1) - rx, rh = mapY(by1) - ry;
+        const friendly = ["player", "collect", "goal"].includes(ent.role);
+        const col = friendly ? "#22d3ee" : "#ef4444";
+        svg.innerHTML += `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="none" stroke="${col}" stroke-width="2"/>`;
+        svg.innerHTML += `<text x="${rx + 2}" y="${Math.max(ry - 3, 12)}" fill="${col}" font-size="11" font-family="monospace">${escapeHtml(ent.name)} (${escapeHtml(ent.role)})</text>`;
+      });
+    }
+  }
+
+  if (state.liveDetections && Array.isArray(state.liveDetections.detections)) {
+    state.liveDetections.detections.forEach((d) => {
+      if (!Array.isArray(d.bbox) || d.bbox.length !== 4) return;
+      const [bx0, by0, bx1, by1] = d.bbox;
+      const rx = mapX(bx0), ry = mapY(by0), rw = mapX(bx1) - rx, rh = mapY(by1) - ry;
+      const col = d.role === "player" ? "#22c55e" : (["collect", "goal"].includes(d.role) ? "#22d3ee" : "#ef4444");
+      svg.innerHTML += `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="none" stroke="${col}" stroke-width="2.2"/>`;
+      svg.innerHTML += `<text x="${rx + 2}" y="${Math.max(ry - 3, 12)}" fill="${col}" font-size="10.5" font-family="monospace">${escapeHtml(d.name)} ${Number(d.score).toFixed(2)}</text>`;
+    });
+    const tickBadge = document.createElement("span");
+    tickBadge.className = "key-badge";
+    tickBadge.textContent = `reflex t${state.liveDetections.ticks} (${state.liveDetections.tick_ms}ms)`;
+    hud.appendChild(tickBadge);
+  }
+
+  for (let v = 250; v <= 750; v += 250) {
+    const gx = mapX(v), gy = mapY(v);
+    svg.innerHTML += `<line x1="${gx}" y1="${boxTop}" x2="${gx}" y2="${boxTop + boxH}" stroke="rgba(56,189,248,0.22)" stroke-width="1.5" stroke-dasharray="6,6"/>`;
+    svg.innerHTML += `<line x1="${boxLeft}" y1="${gy}" x2="${boxLeft + boxW}" y2="${gy}" stroke="rgba(56,189,248,0.22)" stroke-width="1.5" stroke-dasharray="6,6"/>`;
+    svg.innerHTML += `<rect x="${gx - 18}" y="${boxTop + 4}" width="36" height="16" rx="3" fill="rgba(11,14,20,0.78)"/><text x="${gx}" y="${boxTop + 15}" text-anchor="middle" fill="#7dd3fc" font-size="12" font-family="monospace">${v}</text>`;
+    svg.innerHTML += `<rect x="${boxLeft + 4}" y="${gy - 8}" width="32" height="16" rx="3" fill="rgba(11,14,20,0.78)"/><text x="${boxLeft + 20}" y="${gy + 4}" text-anchor="middle" fill="#7dd3fc" font-size="12" font-family="monospace">${v}</text>`;
+  }
+
+  // Draw active/live action or selected turn's parsed action
+  const actionObj = (state.pinnedLive && state.lastDispatchedAction) ? state.lastDispatchedAction : turn?.record?.parsed_action;
+  if (actionObj) {
+    const toolName = actionObj.tool;
+    const norm = actionObj.normalized_params || {};
+    const px = actionObj.pixel_params || actionObj.params || {};
+    const targets = [];
+    const badges = [actionObj.hal || toolName];
+
+    const mapPx = (x, y) => {
+      if (norm.x !== undefined && norm.y !== undefined) return { x: mapX(norm.x), y: mapY(norm.y), label: `${toolName} (${norm.x},${norm.y})` };
+      if (x !== undefined && y !== undefined && vp && vp.width > 0 && vp.height > 0) {
+        return { x: (x / vp.width) * 1000, y: (y / vp.height) * 1000, label: `${toolName} px(${x},${y})` };
+      }
+      return null;
+    };
+
+    if (toolName === "click" || toolName === "move") {
+      const pt = mapPx(px.x, px.y);
+      if (pt) targets.push(pt);
+      if (px.button || norm.button) badges.push(`btn:${px.button || norm.button}`);
+    } else if (toolName === "press_key") {
+      badges.push(`key:${px.key || norm.key}`);
+      if (px.hold_ms || norm.hold_ms) badges.push(`${px.hold_ms || norm.hold_ms}ms`);
+    } else if (toolName === "sequence" && Array.isArray(px.steps || norm.steps)) {
+      const steps = norm.steps || px.steps;
+      steps.forEach((s, i) => {
+        if (s.x !== undefined && s.y !== undefined) {
+          if (norm.steps) targets.push({ x: mapX(s.x), y: mapY(s.y), label: `step ${i}: (${s.x},${s.y})` });
+          else if (vp && vp.width > 0 && vp.height > 0) targets.push({ x: (s.x / vp.width) * 1000, y: (s.y / vp.height) * 1000, label: `step ${i}` });
+        }
+        if (Array.isArray(s.keys) && s.keys.length) badges.push(`keys:[${s.keys.join(",")}]`);
+        if (Array.isArray(s.buttons) && s.buttons.length) badges.push(`btns:[${s.buttons.join(",")}]`);
+      });
+    }
+
+    targets.forEach((t, idx) => {
+      const color = idx === 0 ? "#22c55e" : "#f59e0b";
+      const sx = t.x, sy = t.y;
+      svg.innerHTML += `
+        <circle cx="${sx}" cy="${sy}" r="22" fill="none" stroke="${color}" stroke-width="3"/>
+        <circle cx="${sx}" cy="${sy}" r="4" fill="${color}"/>
+        <line x1="${sx - 32}" y1="${sy}" x2="${sx + 32}" y2="${sy}" stroke="${color}" stroke-width="2"/>
+        <line x1="${sx}" y1="${sy - 32}" x2="${sx}" y2="${sy + 32}" stroke="${color}" stroke-width="2"/>
+        <rect x="${Math.min(sx + 12, 680)}" y="${Math.max(sy - 28, 8)}" width="290" height="22" rx="4" fill="rgba(11,14,20,0.85)" stroke="${color}" stroke-width="1"/>
+        <text x="${Math.min(sx + 18, 686)}" y="${Math.max(sy - 13, 23)}" fill="#e6edf3" font-size="13" font-family="monospace">${escapeHtml(t.label)}</text>
+      `;
+    });
+
+    badges.forEach((b) => {
+      const span = document.createElement("span");
+      span.className = "key-badge";
+      span.textContent = b;
+      hud.appendChild(span);
+    });
+  }
+}
+
+function _extractLatestMessageText(messages) {
+  if (!Array.isArray(messages) || !messages.length) return { role: "?", text: "" };
+  const last = messages[messages.length - 1];
+  const role = last?.role || "?";
+  const content = last?.content;
+  if (typeof content === "string") return { role, text: content };
+  if (Array.isArray(content)) {
+    const texts = content.filter((p) => p && p.type === "text" && p.text).map((p) => p.text);
+    return { role, text: texts.join("\n") };
+  }
+  return { role, text: JSON.stringify(content, null, 2) };
+}
+
+function renderSentPane(turn) {
+  const call = getDisplayCall();
+  if (call && (state.selectedCallIdx !== null || state.turns.size === 0 || state.llmCalls.size >= state.turns.size)) {
+    el("sentEmpty").classList.add("hidden");
+    el("sentContent").classList.remove("hidden");
+    const req = call.request_body || {};
+    const msgs = Array.isArray(req.messages) ? req.messages : [];
+    const tools = Array.isArray(req.tools) ? req.tools : [];
+    const imgs = Array.isArray(call.image_names) ? call.image_names : [];
+    const latest = _extractLatestMessageText(msgs);
+
+    el("sentMetrics").innerHTML = `
+      <div class="kv"><div class="k">LLM Call</div><div class="v">#${call.call_index} (${escapeHtml(call.call_kind || "chat")})</div></div>
+      <div class="kv"><div class="k">Status</div><div class="v">${call.pending ? "THINKING..." : (call.status_code ?? "ERR")}</div></div>
+      <div class="kv"><div class="k">Messages</div><div class="v">${msgs.length}</div></div>
+      <div class="kv"><div class="k">Tool Schemas</div><div class="v">${tools.length}</div></div>
+      <div class="kv"><div class="k">Images Sent</div><div class="v">${imgs.length}</div></div>
+    `;
+    el("sentImgInfo").textContent = imgs.length ? imgs.join(", ") : "(none)";
+    const wrap = el("sentImagesWrap");
+    if (imgs.length && state.activeRunId) {
+      wrap.innerHTML = imgs
+        .map((name) => {
+          const url = `/api/runs/${encodeURIComponent(state.activeRunId)}/images/${encodeURIComponent(name)}`;
+          return `<div style="flex:1 1 220px;min-width:180px;"><div style="font-size:10px;color:var(--muted);font-family:var(--mono);margin-bottom:4px;">${escapeHtml(name)}</div><img class="sent-thumb" src="${url}" /></div>`;
+        })
+        .join("");
+    } else {
+      wrap.innerHTML = '<div style="color:var(--muted);font-size:11px;font-family:var(--mono);">No image attached to this request.</div>';
+    }
+    el("latestMsgTitle").textContent = `Latest Message Sent (role: ${latest.role})`;
+    el("wrapUpBadge").textContent = call.pending ? "AWAITING MODEL" : "";
+    el("wrapUpBadge").style.color = call.pending ? "#fcd34d" : "";
+    el("latestMsgPre").textContent = latest.text || "(empty)";
+    el("obsStatePre").textContent = turn
+      ? JSON.stringify(turn.record ? turn.record.obs_state : turn.obs_state, null, 2)
+      : JSON.stringify({ call_kind: call.call_kind, thinking: req.chat_template_kwargs, tool_choice: req.tool_choice }, null, 2);
+    el("rawReqPre").textContent = JSON.stringify(req, null, 2);
+    return;
+  }
+
+  if (!turn) {
+    el("sentEmpty").classList.remove("hidden");
+    el("sentContent").classList.add("hidden");
+    return;
+  }
+  el("sentEmpty").classList.add("hidden");
+  el("sentContent").classList.remove("hidden");
+
+  const rec = turn.record;
+  const sentToAi = rec ? rec.sent_to_ai : turn;
+  const sentSize = rec ? rec.sent_image : { width: turn.sent_image_size[0], height: turn.sent_image_size[1], bytes: turn.sent_image_bytes };
+  const rawBytes = rec ? rec.raw_image_bytes : turn.raw_image_bytes;
+  const vp = rec ? rec.viewport : turn.viewport;
+  const elapsed = rec ? rec.elapsed_s : turn.elapsed_s;
+  const frame = rec ? rec.episode_frame : turn.episode_frame;
+
+  el("sentMetrics").innerHTML = `
+    <div class="kv"><div class="k">Turn</div><div class="v">#${turn.turn_index}</div></div>
+    <div class="kv"><div class="k">Game Time / Frame</div><div class="v">${Number(elapsed).toFixed(2)}s / f${frame ?? "?"}</div></div>
+    <div class="kv"><div class="k">History Context</div><div class="v">${sentToAi.history_turns_sent} turns / ${sentToAi.history_images_sent} imgs</div></div>
+    <div class="kv"><div class="k">Viewport -> Sent</div><div class="v">${vp.width}x${vp.height} -> ${sentSize.width}x${sentSize.height}</div></div>
+    <div class="kv"><div class="k">Raw -> Sent JPEG</div><div class="v">${(rawBytes/1024).toFixed(1)}KB -> ${(sentSize.bytes/1024).toFixed(1)}KB</div></div>
+  `;
+  el("sentImgInfo").textContent = `${sentSize.width}x${sentSize.height} (${sentSize.bytes} B)`;
+  const imgSrc = turn.sent_image_b64 ? `data:image/jpeg;base64,${turn.sent_image_b64}` : (turn.sent_url || "");
+  el("sentImagesWrap").innerHTML = `<img id="sentThumb" class="sent-thumb" src="${imgSrc}" />`;
+  el("latestMsgTitle").textContent = `Latest Message Sent (role: ${sentToAi.latest_message_role})`;
+  el("wrapUpBadge").textContent = sentToAi.wrap_up_active ? "WRAP-UP ACTIVE" : "";
+  el("wrapUpBadge").style.color = sentToAi.wrap_up_active ? "#fcd34d" : "";
+  el("latestMsgPre").textContent = sentToAi.latest_message_text;
+  el("obsStatePre").textContent = JSON.stringify(rec ? rec.obs_state : turn.obs_state, null, 2);
+  el("rawReqPre").textContent = JSON.stringify(sentToAi.messages_redacted, null, 2);
+}
+
+function setBatchPill(info) {
+  state.activeBatch = info || null;
+  const p = el("batchPill");
+  if (!info) {
+    p.classList.add("hidden");
+    p.textContent = "";
+    return;
+  }
+  p.textContent = `BATCH ${info.step}/${info.total} · ${info.action}`;
+  p.classList.remove("hidden");
+}
+
+function renderBatchCard(batchExec) {
+  const card = el("batchExecCard");
+  if (!batchExec) {
+    card.classList.add("hidden");
+    return;
+  }
+  card.classList.remove("hidden");
+  const done = (batchExec.executed_steps || []).length;
+  const total = (batchExec.expanded_steps || []).length;
+  el("batchExecBadge").textContent = batchExec.aborted
+    ? `ABORTED ${done}/${total} (${batchExec.abort_reason})`
+    : `COMPLETED ${done}/${total} (${batchExec.duration_s}s)`;
+  const hudStr = JSON.stringify(batchExec.hud_tick_counts || {});
+  el("batchExecBody").innerHTML = `
+    <div style="font-family:var(--mono);font-size:11.5px;line-height:1.5;margin-bottom:6px;">
+      ${batchExec.reason ? `<div><b>Goal:</b> ${escapeHtml(batchExec.reason)}</div>` : ""}
+      <div><b>Cadence:</b> press=${batchExec.press_ms}ms, gap=${batchExec.step_gap_ms}ms | <b>HUD ticks:</b> ${escapeHtml(hudStr)}</div>
+      <div><b>Executed (${done}):</b> ${escapeHtml((batchExec.executed_steps || []).join(", ") || "none")}</div>
+      ${(batchExec.discarded_steps || []).length ? `<div style="color:#fcd34d;"><b>Discarded (${batchExec.discarded_steps.length}):</b> ${escapeHtml(batchExec.discarded_steps.join(", "))}</div>` : ""}
+      ${batchExec.aborted ? `<div style="color:#fca5a5;"><b>Abort:</b> ${escapeHtml(batchExec.abort_reason || "")}${batchExec.abort_detail ? " — " + escapeHtml(batchExec.abort_detail) : ""}</div>` : ""}
+    </div>
+    <details><summary>Step trace (${(batchExec.step_trace || []).length} steps)</summary><pre style="margin-top:6px;">${escapeHtml(JSON.stringify(batchExec.step_trace || [], null, 2))}</pre></details>
+  `;
+}
+
+function renderResponsePane(turn) {
+  if (state.summary) {
+    el("summaryBanner").classList.remove("hidden");
+    el("summaryPre").textContent = state.summary.summary || "(empty summary)";
+  } else {
+    el("summaryBanner").classList.add("hidden");
+  }
+
+  const call = getDisplayCall();
+  if (call && (state.selectedCallIdx !== null || state.turns.size === 0 || state.llmCalls.size >= state.turns.size)) {
+    if (call.pending) {
+      el("respEmpty").classList.remove("hidden");
+      el("respEmpty").textContent = `Call #${call.call_index} (${call.call_kind}): waiting for llama-server response...`;
+      el("respContent").classList.add("hidden");
+      return;
+    }
+    el("respEmpty").classList.add("hidden");
+    el("respContent").classList.remove("hidden");
+    const usage = call.usage || {};
+    const timings = call.timings || {};
+    const cached = usage.prompt_tokens_details?.cached_tokens ?? timings.cache_n ?? 0;
+    const ctxUsed = usage.prompt_tokens != null ? `${usage.prompt_tokens}${state.nCtx ? " / " + state.nCtx : ""} (cache ${cached})` : "?";
+    el("respMetrics").innerHTML = `
+      <div class="kv"><div class="k">Latency</div><div class="v">${call.latency_s ?? "?"}s</div></div>
+      <div class="kv"><div class="k">Context / Cache</div><div class="v">${ctxUsed}</div></div>
+      <div class="kv"><div class="k">Completion Tok</div><div class="v">${usage.completion_tokens ?? "?"}</div></div>
+      <div class="kv"><div class="k">Speed (gen)</div><div class="v">${timings.predicted_per_second ? Number(timings.predicted_per_second).toFixed(1) + " tok/s" : "?"}</div></div>
+      <div class="kv"><div class="k">Finish Reason</div><div class="v">${escapeHtml(call.finish_reason ?? (call.transport_error || "?"))}</div></div>
+    `;
+    const decodedCalls = (call.tool_calls || []).map((tc) => {
+      let args = tc?.function?.arguments;
+      if (typeof args === "string") {
+        try { args = JSON.parse(args); } catch (_) {}
+      }
+      return { id: tc?.id, name: tc?.function?.name, arguments: args };
+    });
+    el("parsedActionPre").textContent = decodedCalls.length
+      ? JSON.stringify(decodedCalls, null, 2)
+      : (call.transport_error || `(no tool_calls returned; HTTP ${call.status_code ?? "?"})`);
+    renderBatchCard(turn?.record?.batch_execution || null);
+    el("noteCard").classList.add("hidden");
+    el("reasoningPre").textContent = call.reasoning || "(no reasoning_content returned)";
+    el("rawRespPre").textContent = JSON.stringify(
+      { content: call.content, tool_calls: call.tool_calls },
+      null,
+      2
+    );
+    return;
+  }
+
+  if (!turn || !turn.record) {
+    el("respEmpty").classList.remove("hidden");
+    el("respEmpty").textContent = turn ? `Turn #${turn.turn_index}: waiting for llama-server tool call...` : "Waiting for AI response...";
+    el("respContent").classList.add("hidden");
+    return;
+  }
+  el("respEmpty").classList.add("hidden");
+  el("respContent").classList.remove("hidden");
+
+  const rec = turn.record;
+  const ai = rec.ai_response;
+  const usage = ai.usage || {};
+  const timings = ai.timings || {};
+  const ctxUsed = usage.prompt_tokens != null ? `${usage.prompt_tokens}${state.nCtx ? " / " + state.nCtx : ""}` : "?";
+  el("respMetrics").innerHTML = `
+    <div class="kv"><div class="k">Latency</div><div class="v">${ai.latency_s}s</div></div>
+    <div class="kv"><div class="k">Context (Prompt)</div><div class="v">${ctxUsed}</div></div>
+    <div class="kv"><div class="k">Completion Tok</div><div class="v">${usage.completion_tokens ?? "?"}</div></div>
+    <div class="kv"><div class="k">Speed (gen)</div><div class="v">${timings.predicted_per_second ? timings.predicted_per_second.toFixed(1) + " tok/s" : "?"}</div></div>
+    <div class="kv"><div class="k">Finish Reason</div><div class="v">${ai.finish_reason ?? "?"}</div></div>
+  `;
+  el("parsedActionPre").textContent = JSON.stringify(
+    { tool_call_id: ai.tool_call_id, parsed_action: rec.parsed_action, tool_result: rec.tool_result },
+    null,
+    2
+  );
+  renderBatchCard(rec.batch_execution || null);
+  const note = rec.sent_to_ai?.note_taken;
+  if (note) {
+    el("noteCard").classList.remove("hidden");
+    el("notePre").textContent = JSON.stringify(note, null, 2);
+  } else {
+    el("noteCard").classList.add("hidden");
+  }
+  el("reasoningPre").textContent = ai.reasoning || "(no reasoning_content returned)";
+  el("rawRespPre").textContent = JSON.stringify(
+    { assistant_content: ai.assistant_content, tool_call_raw: ai.tool_call_raw },
+    null,
+    2
+  );
+}
+
+function renderErrorBox() {
+  const box = el("failClosedBox");
+  const tabBtn = el("errorsTabBtn");
+  if (!state.error) {
+    box.classList.add("hidden");
+    tabBtn.classList.remove("has-error");
+    return;
+  }
+  tabBtn.classList.add("has-error");
+  box.classList.remove("hidden");
+  box.innerHTML = `
+    <h4>FAIL-CLOSED STOP [${state.error.stage || "error"}]: ${state.error.error_type || "Error"}</h4>
+    <div style="margin-bottom:8px;font-weight:600;">${escapeHtml(state.error.message || "")}</div>
+    <details open>
+      <summary>Details &amp; Traceback</summary>
+      <pre style="margin-top:6px;color:#fecaca;">${escapeHtml(JSON.stringify(state.error.details || {}, null, 2))}\n\n${escapeHtml(state.error.traceback || "")}</pre>
+    </details>
+  `;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function _getTimelineItems() {
+  const callKeys = Array.from(state.llmCalls.keys()).sort((a, b) => a - b);
+  if (callKeys.length > 0) {
+    return callKeys.map((idx) => {
+      const c = state.llmCalls.get(idx);
+      const isFail = Boolean(c.transport_error) || (c.status_code != null && c.status_code >= 400);
+      const suffix = c.pending ? " ..." : (c.latency_s != null ? ` (${c.latency_s}s)` : "");
+      return {
+        value: `call:${idx}`,
+        kind: "call",
+        idx,
+        label: `#${idx} ${c.call_kind || "chat"}${isFail ? " [ERR]" : ""}${suffix}`,
+      };
+    });
+  }
+  const turnKeys = Array.from(state.turns.keys()).sort((a, b) => a - b);
+  return turnKeys.map((idx) => {
+    const t = state.turns.get(idx);
+    const toolName = t.record?.parsed_action?.tool || (t.failed ? "ERR" : "...");
+    return {
+      value: `turn:${idx}`,
+      kind: "turn",
+      idx,
+      label: `T${idx} ${toolName}`,
+    };
+  });
+}
+
+function _selectTimelineItem(item) {
+  if (!item) return;
+  state.pinnedLive = false;
+  if (item.kind === "call") {
+    state.selectedCallIdx = item.idx;
+    state.selectedTurnIdx = null;
+  } else {
+    state.selectedTurnIdx = item.idx;
+    state.selectedCallIdx = null;
+  }
+  updateTimelineSelection();
+  renderAll();
+}
+
+function _currentTimelinePos(items) {
+  if (!items.length) return -1;
+  if (state.pinnedLive) return items.length - 1;
+  if (state.selectedCallIdx !== null) {
+    return items.findIndex((it) => it.kind === "call" && it.idx === state.selectedCallIdx);
+  }
+  if (state.selectedTurnIdx !== null) {
+    return items.findIndex((it) => it.kind === "turn" && it.idx === state.selectedTurnIdx);
+  }
+  return items.length - 1;
+}
+
+function updateTimelineSelection() {
+  el("pinLiveBtn").classList.toggle("active", state.pinnedLive);
+  const items = _getTimelineItems();
+  const sel = el("stepSelect");
+  const prevBtn = el("stepPrevBtn");
+  const nextBtn = el("stepNextBtn");
+  const lbl = el("stepCountLabel");
+
+  if (!items.length) {
+    sel.disabled = true;
+    prevBtn.disabled = true;
+    nextBtn.disabled = true;
+    lbl.textContent = "0 steps";
+    return;
+  }
+  sel.disabled = false;
+  const pos = _currentTimelinePos(items);
+  const clamped = pos >= 0 ? pos : items.length - 1;
+  sel.value = items[clamped].value;
+  prevBtn.disabled = clamped <= 0;
+  nextBtn.disabled = state.pinnedLive || clamped >= items.length - 1;
+  lbl.textContent = state.pinnedLive ? `${items.length} steps (LIVE)` : `${clamped + 1} / ${items.length}`;
+}
+
+function rebuildTimeline() {
+  const items = _getTimelineItems();
+  const sel = el("stepSelect");
+  sel.innerHTML = "";
+  if (!items.length) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "-- no steps yet --";
+    sel.appendChild(opt);
+  } else {
+    for (const item of items) {
+      const opt = document.createElement("option");
+      opt.value = item.value;
+      opt.textContent = item.label;
+      sel.appendChild(opt);
+    }
+  }
+  updateTimelineSelection();
+}
+
+el("stepSelect").addEventListener("change", () => {
+  const val = el("stepSelect").value;
+  const items = _getTimelineItems();
+  const found = items.find((it) => it.value === val);
+  if (found) _selectTimelineItem(found);
+});
+
+el("stepPrevBtn").addEventListener("click", () => {
+  const items = _getTimelineItems();
+  if (!items.length) return;
+  const pos = _currentTimelinePos(items);
+  const target = Math.max(0, (pos >= 0 ? pos : items.length - 1) - 1);
+  _selectTimelineItem(items[target]);
+});
+
+el("stepNextBtn").addEventListener("click", () => {
+  const items = _getTimelineItems();
+  if (!items.length) return;
+  const pos = _currentTimelinePos(items);
+  const target = Math.min(items.length - 1, (pos >= 0 ? pos : 0) + 1);
+  _selectTimelineItem(items[target]);
+});
+
+function renderMemoryPane() {
+  const stBody = el("strategyBody");
+  const activeStrat = state.activeStrategy;
+  const attempts = state.reflexAttempts || [];
+  if (!activeStrat && attempts.length === 0) {
+    el("strategyBadge").textContent = "none";
+    stBody.innerHTML = '<div class="placeholder" style="padding:12px;">No real-time reflex strategy generated yet.</div>';
+  } else {
+    el("strategyBadge").textContent = activeStrat
+      ? `ACTIVE #${activeStrat.attempt_index}: ${activeStrat.strategy_name} (${attempts.length} done)`
+      : `${attempts.length} attempt${attempts.length === 1 ? "" : "s"}`;
+    let stHtml = "";
+    if (activeStrat) {
+      stHtml += `
+        <div class="attempt-card" style="border-color: var(--green);">
+          <div class="attempt-head">
+            <span><span class="tag green">ACTIVE #${activeStrat.attempt_index}</span> <b>${escapeHtml(activeStrat.strategy_name)}</b></span>
+          </div>
+          <div style="color:#d1fae5;margin-bottom:6px;">${escapeHtml(activeStrat.hypothesis || "")}</div>
+          ${activeStrat.policy_code ? `<details><summary>Active policy(tracker, hal, mem) Python code</summary><pre style="margin-top:6px;">${escapeHtml(activeStrat.policy_code)}</pre></details>` : ""}
+        </div>`;
+    }
+    const bestAtt = state.playbook?.best_attempt || null;
+    if (bestAtt && bestAtt.policy_code) {
+      const bScore = (typeof bestAtt.score_estimate === "number") ? ` · score=${bestAtt.score_estimate}` : "";
+      stHtml += `
+        <div class="attempt-card" style="border-color: #f59e0b; background: rgba(245,158,11,0.06);">
+          <div class="attempt-head">
+            <span><span class="tag amber">★ BEST CHAMPION #${bestAtt.attempt_index}</span> <b>${escapeHtml(bestAtt.strategy_name)}</b></span>
+            <span><span class="tag cyan">${bestAtt.duration_s}s${bScore}</span></span>
+          </div>
+          ${bestAtt.hypothesis ? `<div style="color:#fde68a;margin-bottom:4px;">${escapeHtml(bestAtt.hypothesis)}</div>` : ""}
+          <details><summary>Inspect Champion policy() Python code</summary><pre style="margin-top:6px;">${escapeHtml(bestAtt.policy_code)}</pre></details>
+        </div>`;
+    }
+    if (attempts.length > 0) {
+      for (const a of [...attempts].reverse()) {
+        const pce = a.hud_summary?.pixel_change_events || a.hud_summary?.change_counts || {};
+        const hudPairs = Object.entries(pce).map(([k, v]) => `${k}=${v}`).join(", ") || "none";
+        const trigCls = ["scene_change", "menu_detected", "policy_error", "frozen_screen"].includes(a.end_trigger) ? "red" : "amber";
+        const isBest = Boolean(a.is_best || (bestAtt && bestAtt.attempt_index === a.attempt_index));
+        const scTag = (typeof a.score_estimate === "number") ? `<span class="tag green">score ${a.score_estimate}</span>` : "";
+        stHtml += `
+          <div class="attempt-card"${isBest ? ' style="border-color:#f59e0b;"' : ''}>
+            <div class="attempt-head">
+              <span>${isBest ? '<span class="tag amber">★ BEST</span> ' : ''}<b>#${a.attempt_index} ${escapeHtml(a.strategy_name)}</b></span>
+              <span>
+                ${scTag}
+                <span class="tag cyan">${a.duration_s}s</span>
+                <span class="tag">${a.ticks} ticks (${a.mean_tick_ms}ms)</span>
+                <span class="tag ${trigCls}">${escapeHtml(a.end_trigger)}</span>
+              </span>
+            </div>
+            ${a.hypothesis ? `<div style="color:var(--muted);margin-bottom:4px;">${escapeHtml(a.hypothesis)}</div>` : ""}
+            <div style="color:#bae6fd;margin-bottom:4px;">HUD deltas (per-attempt): ${escapeHtml(hudPairs)}</div>
+            ${a.policy_error ? `<div style="color:#fca5a5;margin-bottom:4px;">Policy error: ${escapeHtml(a.policy_error)}</div>` : ""}
+            ${a.policy_code ? `<details><summary>Inspect policy() Python code</summary><pre style="margin-top:6px;">${escapeHtml(a.policy_code)}</pre></details>` : ""}
+          </div>`;
+      }
+    }
+    stBody.innerHTML = stHtml;
+  }
+
+  const cal = state.calibration;
+  const calBody = el("calibBody");
+  if (!cal) {
+    el("calibBadge").textContent = "not calibrated";
+    calBody.innerHTML = '<div class="placeholder" style="padding:12px;">Waiting for calibration...</div>';
+  } else {
+    el("calibBadge").textContent = `${cal.game_type} | ${cal.controller_config?.movement_scheme || "?"}`;
+    calBody.innerHTML = `<pre>${escapeHtml(JSON.stringify(cal, null, 2))}</pre>`;
+  }
+
+  const pb = state.playbook;
+  const pbBody = el("playbookBody");
+  if (!pb) {
+    el("playbookVersionBadge").textContent = "v0";
+    pbBody.innerHTML = '<div class="placeholder" style="padding:12px;">No playbook synthesized yet.</div>';
+  } else {
+    el("playbookVersionBadge").textContent = `v${pb.version}`;
+    const sections = [
+      ["confirmed_mechanics", "Confirmed Mechanics", "#38bdf8"],
+      ["winning_tactics", "Winning Tactics", "#22c55e"],
+      ["avoid_mistakes", "Avoid (\"No Pickles\")", "#ef4444"],
+      ["open_hypotheses", "Open Hypotheses", "#f59e0b"],
+      ["retired_assumptions", "Retired Assumptions", "#a78bfa"],
+    ];
+    let html = "";
+    for (const [key, label, color] of sections) {
+      const items = pb[key] || [];
+      html += `<div style="margin-bottom:8px;"><div style="font-size:11px;font-weight:700;color:${color};text-transform:uppercase;margin-bottom:3px;">${label} (${items.length})</div>`;
+      if (items.length === 0) {
+        html += `<div style="color:var(--muted);font-family:var(--mono);font-size:11px;">(empty)</div>`;
+      } else {
+        html += `<ul style="margin:0;padding-left:18px;font-family:var(--mono);font-size:11.5px;line-height:1.45;">`;
+        for (const item of items) html += `<li>${escapeHtml(item)}</li>`;
+        html += `</ul>`;
+      }
+      html += `</div>`;
+    }
+    const notes = pb.pending_notes || [];
+    if (notes.length > 0) {
+      html += `<div style="margin-top:8px;border-top:1px solid var(--border);padding-top:6px;"><div style="font-size:11px;font-weight:700;color:#fde68a;text-transform:uppercase;margin-bottom:3px;">Unmerged Field Notes (${notes.length})</div><ul style="margin:0;padding-left:18px;font-family:var(--mono);font-size:11px;">`;
+      for (const n of notes) html += `<li>T${n.turn} [${escapeHtml(n.category)}] ${escapeHtml(n.note)}</li>`;
+      html += `</ul></div>`;
+    }
+    pbBody.innerHTML = html;
+  }
+
+  el("synthCountBadge").textContent = String(state.syntheses.length);
+  const shBody = el("synthHistoryBody");
+  if (!state.syntheses.length) {
+    shBody.innerHTML = '<div class="placeholder" style="padding:12px;">Synthesizes automatically every N turns or when you click Synthesize Now.</div>';
+  } else {
+    shBody.innerHTML = [...state.syntheses].reverse().map((s) => `
+      <div class="card" style="margin-bottom:10px;">
+        <div class="card-h">
+          <span>Pass #${s.synthesis_index} -> v${s.playbook_after?.version ?? "?"} (${escapeHtml(s.trigger)}, ${escapeHtml(s.thinking_level)})</span>
+          <span>${s.latency_s}s | turns [${(s.turns_digested || []).join(",")}]</span>
+        </div>
+        <div class="card-b">
+          <details>
+            <summary>Synthesis thinking &amp; updated playbook JSON</summary>
+            <pre style="margin-top:6px;">${escapeHtml(s.reasoning || "(no reasoning)")}\n\n${escapeHtml(JSON.stringify(s.playbook_after, null, 2))}</pre>
+          </details>
+        </div>
+      </div>
+    `).join("");
+  }
+}
+
+function _transitionTagClass(tr) {
+  if (["terminal", "action_refused", "dropped_program"].includes(tr)) return "red";
+  if (["harness_notice", "elapsed_reset", "large_frame_diff"].includes(tr)) return "amber";
+  return "cyan";
+}
+
+function renderEnginePane() {
+  const events = state.engineEvents || [];
+  const transCount = events.filter((e) => Array.isArray(e.transitions) && e.transitions.length > 0).length;
+  el("engineCountBadge").textContent = `${events.length} ticks (${transCount} transitions)`;
+
+  const latest = events.length ? events[events.length - 1] : null;
+  if (latest) {
+    const fd = latest.frame_diff;
+    const fdTxt = fd ? `mean=${Number(fd.mean_diff).toFixed(3)} (${(Number(fd.changed_frac) * 100).toFixed(1)}%)` : "n/a";
+    const remTxt = latest.remaining_s != null ? `${Number(latest.remaining_s).toFixed(1)}s` : "?";
+    const heldKeys = (latest.held?.keys || []).join(",") || "none";
+    const heldBtns = (latest.held?.buttons || []).join(",") || "none";
+    el("engineKpis").innerHTML = `
+      <div class="kv"><div class="k">Tick / Frame</div><div class="v">#${latest.tick} / f${latest.frame ?? "?"}</div></div>
+      <div class="kv"><div class="k">Elapsed / Rem</div><div class="v">${Number(latest.elapsed_s ?? 0).toFixed(2)}s / ${remTxt}</div></div>
+      <div class="kv"><div class="k">Terminal</div><div class="v" style="color:${latest.is_terminal ? "#fca5a5" : "#86efac"};">${latest.is_terminal ? "TRUE" : "false"}</div></div>
+      <div class="kv"><div class="k">Frame Diff</div><div class="v">${fdTxt}</div></div>
+      <div class="kv"><div class="k">Held (k / b)</div><div class="v">${escapeHtml(heldKeys)} / ${escapeHtml(heldBtns)}</div></div>
+    `;
+  }
+
+  const list = el("engineEventsList");
+  const transOnly = el("engineTransOnlyChk").checked;
+  const filtered = transOnly ? events.filter((e) => Array.isArray(e.transitions) && e.transitions.length > 0) : events;
+  if (!filtered.length) {
+    list.innerHTML = `<div class="placeholder" style="padding:16px;">${events.length ? "No state-transition events yet (uncheck 'Transitions Only' to inspect raw ticks)." : "Start a run (or check <b>Human</b> mode) to inspect raw GGA engine ticks &amp; state transitions."}</div>`;
+    return;
+  }
+
+  const shown = filtered.slice(-150).reverse();
+  list.innerHTML = shown.map((e) => {
+    const trs = Array.isArray(e.transitions) ? e.transitions : [];
+    const badges = trs.map((tr) => `<span class="tag ${_transitionTagClass(tr)}">${escapeHtml(tr)}</span>`).join(" ");
+    const fd = e.frame_diff ? `diff=${Number(e.frame_diff.mean_diff).toFixed(3)}/${(Number(e.frame_diff.changed_frac) * 100).toFixed(1)}%` : "";
+    const extra = [
+      e.dropped ? `dropped=${JSON.stringify(e.dropped)}` : "",
+      e.notice ? `notice=${e.notice}` : "",
+      e.dispatched_input ? `ui_in=${e.dispatched_input.tool}(${JSON.stringify(e.dispatched_input.params)})` : "",
+      e.last_action?.tool ? `last=${e.last_action.tool}(ok=${e.last_action.ok})` : "",
+      fd,
+    ].filter(Boolean).join(" | ");
+    return `
+      <div class="engine-row ${trs.length ? "has-trans" : ""}">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;">
+          <span><b>t=${Number(e.elapsed_s ?? 0).toFixed(2)}s</b> f=${e.frame ?? "?"} (tick #${e.tick}) ${badges}</span>
+          <span style="color:var(--muted);">${escapeHtml(extra)}</span>
+        </div>
+        <details style="margin-top:4px;">
+          <summary>Raw engine payload (info, last_action, held, program)</summary>
+          <pre style="margin-top:4px;">${escapeHtml(JSON.stringify(e, null, 2))}</pre>
+        </details>
+      </div>`;
+  }).join("");
+}
+
+function renderAll() {
+  const turn = getDisplayTurn();
+  if (turn) {
+    const tSec = turn.record ? turn.record.elapsed_s : turn.elapsed_s;
+    const remSec = turn.record ? turn.record.remaining_s : turn.remaining_s;
+    const remTxt = remSec != null ? `${Number(remSec).toFixed(0)}s` : "?";
+    el("clockPill").textContent = `t=${Number(tSec).toFixed(1)}s | rem=${remTxt} | turn ${turn.turn_index}`;
+  }
+  renderArcadeScreen();
+  renderSentPane(turn);
+  renderResponsePane(turn);
+  renderMemoryPane();
+  renderEnginePane();
+  renderErrorBox();
+}
+
+function syncEndpointPresetDropdown(endpoints) {
+  const presetSel = el("serverPreset");
+  const curUrl = el("serverUrl").value.trim().replace(/\/+$/, "");
+  if (Array.isArray(endpoints) && endpoints.length) {
+    presetSel.innerHTML = "";
+    for (const ep of endpoints) {
+      const opt = document.createElement("option");
+      opt.value = ep.url;
+      opt.textContent = ep.label;
+      presetSel.appendChild(opt);
+    }
+    const customOpt = document.createElement("option");
+    customOpt.value = "__custom__";
+    customOpt.textContent = "Custom URL";
+    presetSel.appendChild(customOpt);
+  }
+  const matched = Array.from(presetSel.options).find(
+    (o) => o.value !== "__custom__" && o.value.replace(/\/+$/, "") === curUrl
+  );
+  presetSel.value = matched ? matched.value : "__custom__";
+}
+
+async function checkStatus() {
+  const serverUrl = el("serverUrl").value.trim();
+  const res = await fetch(`/api/status?server_url=${encodeURIComponent(serverUrl)}`);
+  const data = await res.json();
+  syncEndpointPresetDropdown(data.endpoints);
+
+  const sel = el("gameSelect");
+  const prev = sel.value;
+  sel.innerHTML = "";
+  Object.entries(data.games).forEach(([id, meta]) => {
+    const opt = document.createElement("option");
+    opt.value = id;
+    opt.textContent = `${id} (${meta.title})`;
+    sel.appendChild(opt);
+  });
+  if (prev && data.games[prev]) sel.value = prev;
+
+  const pill = el("serverPill");
+  if (data.server.ok) {
+    const p = data.server.props;
+    state.nCtx = p.n_ctx;
+    const effTxt = Array.isArray(p.supported_reasoning_efforts) && p.supported_reasoning_efforts.length
+      ? ` · efforts: ${p.supported_reasoning_efforts.join("/")}`
+      : "";
+    pill.textContent = `VISION OK: ${p.model_alias} (ctx ${p.n_ctx ?? "?"})`;
+    pill.title = `${p.model_path || p.model_alias}${effTxt}`;
+    pill.className = "pill ok";
+  } else {
+    pill.textContent = `FAIL-CLOSED: ${data.server.error.message}`;
+    pill.className = "pill err";
+  }
+
+  el("startBtn").disabled = data.running;
+  el("stopBtn").disabled = !data.running;
+  el("synthBtn").disabled = !data.running;
+  updateContinueBtn();
+}
+
+function updateContinueBtn() {
+  const btn = el("continueRunBtn");
+  const runId = el("runsSelect").value;
+  if (btn) btn.disabled = state.running || !runId;
+  const labRunBtn = el("labRunBtn");
+  if (labRunBtn) labRunBtn.disabled = state.running || !runId;
+  const labSrc = el("labCalibSource");
+  if (labSrc) {
+    labSrc.innerHTML = runId
+      ? `Calibration source: <code>${escapeHtml(runId)}</code>`
+      : `Select a calibrated run in the top-right <b>Saved</b> dropdown to supply EntityTracker templates &amp; ControllerHAL bindings.`;
+  }
+}
+
+async function refreshRunsList() {
+  const res = await fetch("/api/runs");
+  const data = await res.json();
+  const sel = el("runsSelect");
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">-- live / select saved run --</option>';
+  for (const r of data.runs) {
+    const opt = document.createElement("option");
+    opt.value = r.run_id;
+    opt.dataset.game = r.game || "";
+    opt.textContent = `${r.run_id} [${r.status}, ${r.turns_completed}t]`;
+    sel.appendChild(opt);
+  }
+  if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
+    sel.value = prev;
+  }
+  updateContinueBtn();
+}
+
+el("runsSelect").addEventListener("change", async () => {
+  updateContinueBtn();
+  const runId = el("runsSelect").value;
+  if (!runId) return;
+  const res = await fetch(`/api/runs/${encodeURIComponent(runId)}`);
+  if (!res.ok) return;
+  const data = await res.json();
+  state.turns.clear();
+  state.llmCalls.clear();
+  state.running = false;
+  state.liveFrameUrl = null;
+  state.liveDetections = null;
+  state.lastDispatchedAction = null;
+  state.pinnedLive = false;
+  state.selectedCallIdx = null;
+  state.activeRunId = runId;
+  state.playbook = data.meta.latest_playbook || null;
+  state.calibration = data.calibration || null;
+  if (el("labEntitiesRef")) {
+    el("labEntitiesRef").textContent = state.calibration?.world_spec
+      ? JSON.stringify(state.calibration.world_spec, null, 2)
+      : "(No calibration recorded in this saved run)";
+  }
+  state.activeStrategy = data.meta.latest_playbook?.active_strategy || null;
+  state.reflexAttempts = data.reflex_attempts || [];
+  state.engineEvents = data.engine_events || [];
+  state.humanMode = Boolean(data.meta.human_mode);
+  setFsmPill(data.meta.human_mode ? "REPLAY (HUMAN)" : (data.calibration ? `REPLAY (${data.calibration.game_type})` : "REPLAY"), data.calibration || data.meta.human_mode ? "ok" : "");
+  state.syntheses = data.syntheses || [];
+  state.summary = data.meta.summary || null;
+  state.error = data.meta.error || null;
+  state.nCtx = data.meta.server_props?.n_ctx || state.nCtx;
+
+  for (const rec of data.turns || []) {
+    state.turns.set(rec.turn_index, {
+      turn_index: rec.turn_index,
+      record: rec,
+      raw_url: `/api/runs/${encodeURIComponent(runId)}/turns/${rec.turn_index}/image/raw`,
+      sent_url: `/api/runs/${encodeURIComponent(runId)}/turns/${rec.turn_index}/image/sent`,
+    });
+  }
+  for (const c of data.llm_calls || []) {
+    state.llmCalls.set(c.call_index, c);
+  }
+  const cKeys = Array.from(state.llmCalls.keys()).sort((a, b) => a - b);
+  const keys = Array.from(state.turns.keys()).sort((a, b) => a - b);
+  state.selectedCallIdx = cKeys.length ? cKeys[cKeys.length - 1] : null;
+  state.selectedTurnIdx = keys.length ? keys[keys.length - 1] : null;
+  setRunPill(`REPLAY: ${data.meta.status.toUpperCase()}`, data.meta.status === "failed" ? "err" : "ok");
+  rebuildTimeline();
+  renderAll();
+  if (state.error) switchTab("errors");
+  else if (state.humanMode) switchTab("engine");
+});
+
+async function sendHumanInput(tool, params) {
+  if (!state.humanMode || !state.running) return;
+  try {
+    await fetch("/api/session/human_input", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tool, params }),
+    });
+  } catch (_) {}
+}
+
+el("screenBox").addEventListener("click", (ev) => {
+  if (!state.humanMode || !state.running) return;
+  el("screenBox").focus();
+  const img = el("arcadeImg");
+  const rect = img.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const latestEng = state.engineEvents.length ? state.engineEvents[state.engineEvents.length - 1] : null;
+  const vpW = latestEng?.info?.width || img.naturalWidth || rect.width;
+  const vpH = latestEng?.info?.height || img.naturalHeight || rect.height;
+  const px = Math.max(0, Math.min(vpW - 1, Math.round(((ev.clientX - rect.left) / rect.width) * vpW)));
+  const py = Math.max(0, Math.min(vpH - 1, Math.round(((ev.clientY - rect.top) / rect.height) * vpH)));
+  sendHumanInput("click", { x: px, y: py, button: "left" });
+});
+
+el("screenBox").addEventListener("keydown", (ev) => {
+  if (!state.humanMode || !state.running) return;
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Space"].includes(ev.key)) {
+    ev.preventDefault();
+  }
+  const key = ev.key === " " ? "Space" : ev.key;
+  sendHumanInput("press_key", { key, hold_ms: 100 });
+});
+
+el("serverPreset").addEventListener("change", () => {
+  const val = el("serverPreset").value;
+  if (val && val !== "__custom__") {
+    el("serverUrl").value = val;
+    try { localStorage.setItem("gga_server_url", val); } catch (_) {}
+    checkStatus();
+  }
+});
+
+el("serverUrl").addEventListener("change", () => {
+  const val = el("serverUrl").value.trim();
+  try { localStorage.setItem("gga_server_url", val); } catch (_) {}
+  syncEndpointPresetDropdown();
+  checkStatus();
+});
+
+el("checkServerBtn").addEventListener("click", checkStatus);
+
+async function startSessionRun(resumeRunId = null, customReflex = null) {
+  state.error = null;
+  state.summary = null;
+  state.calibration = null;
+  state.activeStrategy = null;
+  state.reflexAttempts = [];
+  state.engineEvents = [];
+  state.humanMode = customReflex ? false : el("humanModeChk").checked;
+  state.liveDetections = null;
+  state.lastDispatchedAction = null;
+  setFsmPill(customReflex ? "REFLEX_LAB" : (state.humanMode ? "HUMAN" : (resumeRunId ? "RESUMING" : "BOOT")), "warn");
+  state.playbook = null;
+  state.syntheses = [];
+  state.turns.clear();
+  state.llmCalls.clear();
+  state.liveFrameUrl = null;
+  state.pinnedLive = true;
+  state.selectedTurnIdx = null;
+  state.selectedCallIdx = null;
+  rebuildTimeline();
+  renderAll();
+
+  const payload = {
+    game: el("gameSelect").value,
+    server_url: el("serverUrl").value.trim(),
+    play_seconds: Number(el("playSeconds").value),
+    wrap_up_seconds: Number(el("wrapUpSeconds").value),
+    max_history_images: Number(el("maxHistImages").value),
+    max_history_turns: Number(el("maxHistTurns").value),
+    max_image_dim: Number(el("maxImageDim").value),
+    max_tokens: Number(el("maxTokens").value),
+    synth_max_tokens: Number(el("synthMaxTokens").value),
+    thinking_level: el("thinkingLevel").value,
+    synthesis_thinking_level: el("synthThinkingLevel").value,
+    synth_every_turns: Number(el("synthEveryTurns").value),
+    blind: el("blindChk").checked,
+    human_mode: customReflex ? false : el("humanModeChk").checked,
+    headless: el("headlessChk").checked,
+    resume_from_run: resumeRunId,
+    custom_policy_code: customReflex ? customReflex.policy_code : null,
+    custom_entity_updates: customReflex ? customReflex.entity_updates : null,
+  };
+  const res = await fetch("/api/session/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    state.error = data.error || { stage: "start", error_type: "HTTPError", message: JSON.stringify(data) };
+    setRunPill("FAILED TO START", "err");
+    logEvent(`Start failed: ${state.error.message}`, "err");
+    renderErrorBox();
+    switchTab("errors");
+    return;
+  }
+  el("startBtn").disabled = true;
+  el("stopBtn").disabled = false;
+  el("synthBtn").disabled = state.humanMode || Boolean(customReflex);
+  el("continueRunBtn").disabled = true;
+  if (el("labRunBtn")) el("labRunBtn").disabled = true;
+  setRunPill(customReflex ? "REFLEX LAB..." : (resumeRunId ? "RESUMING..." : "STARTING..."), "warn");
+}
+
+el("startBtn").addEventListener("click", () => startSessionRun(null));
+
+el("continueRunBtn").addEventListener("click", () => {
+  const sel = el("runsSelect");
+  const runId = sel.value;
+  if (!runId) return;
+  const opt = sel.options[sel.selectedIndex];
+  const runGame = opt?.dataset?.game || "";
+  if (runGame && Array.from(el("gameSelect").options).some((o) => o.value === runGame)) {
+    el("gameSelect").value = runGame;
+  }
+  startSessionRun(runId);
+});
+
+el("labLoadBestBtn").addEventListener("click", () => {
+  const best = state.playbook?.best_attempt || null;
+  if (best && best.policy_code) {
+    el("labPolicyCode").value = best.policy_code;
+    logEvent(`Loaded BEST CHAMPION #${best.attempt_index} (${best.strategy_name}) into Reflex Lab.`, "ok");
+  } else {
+    el("labLoadFromRunBtn").click();
+  }
+  if (state.calibration?.world_spec) {
+    el("labEntitiesRef").textContent = JSON.stringify(state.calibration.world_spec, null, 2);
+  }
+});
+
+el("labLoadFromRunBtn").addEventListener("click", () => {
+  const attempts = state.reflexAttempts || state.playbook?.attempt_history || [];
+  const last = attempts.length ? attempts[attempts.length - 1] : null;
+  if (last && last.policy_code) {
+    el("labPolicyCode").value = last.policy_code;
+    logEvent(`Loaded policy_code from attempt #${last.attempt_index} (${last.strategy_name}) into Reflex Lab.`, "info");
+  } else {
+    logEvent("Selected run has no recorded reflex policy_code yet.", "warn");
+  }
+  if (state.calibration?.world_spec) {
+    el("labEntitiesRef").textContent = JSON.stringify(state.calibration.world_spec, null, 2);
+  }
+});
+
+el("labPolicyCode").addEventListener("keydown", (ev) => {
+  if (ev.key === "Tab") {
+    ev.preventDefault();
+    const ta = ev.target;
+    const s = ta.selectionStart;
+    const e = ta.selectionEnd;
+    ta.value = ta.value.substring(0, s) + "    " + ta.value.substring(e);
+    ta.selectionStart = ta.selectionEnd = s + 4;
+  }
+});
+
+el("labRunBtn").addEventListener("click", () => {
+  const sel = el("runsSelect");
+  const runId = sel.value;
+  if (!runId) {
+    logEvent("Select a calibrated Saved Run first to supply EntityTracker & ControllerHAL.", "err");
+    return;
+  }
+  const code = el("labPolicyCode").value;
+  if (!code.trim()) {
+    logEvent("Reflex Lab policy_code cannot be empty.", "err");
+    return;
+  }
+  let entUpd = null;
+  const rawEnt = el("labEntityUpdates").value.trim();
+  if (rawEnt) {
+    try {
+      entUpd = JSON.parse(rawEnt);
+    } catch (err) {
+      logEvent(`Invalid entity_updates JSON: ${err.message}`, "err");
+      switchTab("errors");
+      return;
+    }
+  }
+  const opt = sel.options[sel.selectedIndex];
+  const runGame = opt?.dataset?.game || "";
+  if (runGame && Array.from(el("gameSelect").options).some((o) => o.value === runGame)) {
+    el("gameSelect").value = runGame;
+  }
+  startSessionRun(runId, { policy_code: code, entity_updates: entUpd });
+});
+
+el("stopBtn").addEventListener("click", async () => {
+  await fetch("/api/session/stop", { method: "POST" });
+  setRunPill("STOPPING...", "warn");
+});
+
+el("synthBtn").addEventListener("click", async () => {
+  const res = await fetch("/api/session/synthesize", { method: "POST" });
+  if (res.ok) {
+    logEvent("Manual memory synthesis queued after current turn.", "info");
+  }
+});
+
+function connectWs() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(`${proto}//${location.host}/ws`);
+  ws.onmessage = (msg) => {
+    const ev = JSON.parse(msg.data);
+    const t = ev.type;
+    if (t === "snapshot") {
+      state.running = Boolean(ev.running);
+      if (ev.active_meta) {
+        state.activeRunId = ev.active_meta.run_id;
+        state.humanMode = Boolean(ev.active_meta.config?.human_mode);
+        state.nCtx = ev.active_meta.server_props?.n_ctx || state.nCtx;
+        setRunPill(ev.running ? (state.humanMode ? "HUMAN LIVE" : "RUNNING") : (ev.active_meta.status || "IDLE").toUpperCase(), ev.running ? "ok" : "");
+      }
+      if (Array.isArray(ev.recent_turns)) {
+        ev.recent_turns.forEach((te) => {
+          state.turns.set(te.record.turn_index, {
+            turn_index: te.record.turn_index,
+            record: te.record,
+            raw_image_b64: te.raw_image_b64,
+            sent_image_b64: te.sent_image_b64,
+          });
+        });
+      }
+      if (Array.isArray(ev.recent_llm_calls)) {
+        ev.recent_llm_calls.forEach((c) => {
+          state.llmCalls.set(c.call_index, c);
+        });
+      }
+      rebuildTimeline();
+      if (ev.fsm_state) setFsmPill(ev.fsm_state, ev.fsm_state.startsWith("PLAY_") ? "ok" : (ev.fsm_state === "IDLE" ? "" : "warn"));
+      if (ev.calibration) state.calibration = ev.calibration;
+      if (ev.active_strategy) state.activeStrategy = ev.active_strategy;
+      setBatchPill(ev.active_batch || null);
+      if (Array.isArray(ev.reflex_attempts)) state.reflexAttempts = ev.reflex_attempts;
+      if (Array.isArray(ev.recent_engine_events)) state.engineEvents = ev.recent_engine_events;
+      if (ev.latest_playbook) state.playbook = ev.latest_playbook;
+      if (Array.isArray(ev.recent_syntheses)) state.syntheses = ev.recent_syntheses;
+      if (ev.last_summary) state.summary = ev.last_summary;
+      if (ev.last_error) state.error = ev.last_error;
+      renderAll();
+    } else if (t === "session_started") {
+      state.running = true;
+      state.activeRunId = ev.run_id;
+      state.humanMode = Boolean(ev.config?.human_mode);
+      state.nCtx = ev.server_props?.n_ctx || state.nCtx;
+      state.turns.clear();
+      state.llmCalls.clear();
+      state.calibration = null;
+      state.activeStrategy = null;
+      setBatchPill(null);
+      state.reflexAttempts = Array.isArray(ev.playbook?.attempt_history) ? [...ev.playbook.attempt_history] : [];
+      state.engineEvents = [];
+      state.liveDetections = null;
+      state.lastDispatchedAction = null;
+      setFsmPill(state.humanMode ? "HUMAN" : (ev.resume_from_run ? "RESUMED" : "BOOT"), state.humanMode ? "ok" : "warn");
+      state.playbook = ev.playbook || null;
+      state.syntheses = [];
+      state.summary = null;
+      state.error = null;
+      state.pinnedLive = true;
+      state.selectedTurnIdx = null;
+      state.selectedCallIdx = null;
+      el("synthBtn").disabled = state.humanMode;
+      updateContinueBtn();
+      setRunPill(state.humanMode ? `HUMAN: ${ev.game}` : `LIVE: ${ev.game}`, "ok");
+      logEvent(
+        `Session started: ${ev.run_id} (${ev.server_props.model_alias})` +
+        (ev.resume_from_run ? ` [resumed from ${ev.resume_from_run}]` : ""),
+        "ok"
+      );
+      if (state.humanMode) {
+        logEvent("Human Player mode active: play directly in the Chromium window OR click/type on the Arcade View. Engine telemetry is streaming to Engine Events.", "info");
+        switchTab("engine");
+      }
+      rebuildTimeline();
+      renderAll();
+      refreshRunsList();
+    } else if (t === "engine_tick") {
+      const eObj = { ...ev };
+      delete eObj.type;
+      state.engineEvents.push(eObj);
+      if (state.engineEvents.length > 400) {
+        const trans = state.engineEvents.filter((e) => Array.isArray(e.transitions) && e.transitions.length > 0).slice(-250);
+        const tail = state.engineEvents.slice(-150);
+        const seen = new Set(trans.map((e) => e.tick));
+        state.engineEvents = [...trans, ...tail.filter((e) => !seen.has(e.tick))].sort((a, b) => (a.tick || 0) - (b.tick || 0));
+      }
+      if (Array.isArray(ev.transitions) && ev.transitions.length > 0) {
+        logEvent(`[ENGINE t=${Number(ev.elapsed_s ?? 0).toFixed(2)}s f=${ev.frame}] ${ev.transitions.join(", ")}`, "info");
+      }
+      renderEnginePane();
+    } else if (t === "llm_call_started") {
+      const c = { ...ev, pending: true };
+      state.llmCalls.set(ev.call_index, c);
+      setRunPill(`AI: ${ev.call_kind} (#${ev.call_index})...`, "warn");
+      logEvent(`AI #${ev.call_index} [${ev.call_kind}] -> llama-server (${(ev.image_names || []).length} imgs)`, "info");
+      rebuildTimeline();
+      renderAll();
+    } else if (t === "llm_call_completed") {
+      const c = { ...ev, pending: false };
+      state.llmCalls.set(ev.call_index, c);
+      const ok = !ev.transport_error && (ev.status_code == null || ev.status_code < 400);
+      logEvent(
+        `AI #${ev.call_index} [${ev.call_kind}] <- ${ev.latency_s ?? "?"}s (${ev.usage?.completion_tokens ?? "?"} tok)`,
+        ok ? "ok" : "err"
+      );
+      rebuildTimeline();
+      renderAll();
+    } else if (t === "live_clock") {
+      if (state.pinnedLive) {
+        const remTxt = ev.remaining_s != null ? `${Number(ev.remaining_s).toFixed(0)}s` : "?";
+        const suffix = state.liveDetections ? `reflex t${state.liveDetections.ticks}` : `f${ev.episode_frame ?? "?"}`;
+        el("clockPill").textContent = `t=${Number(ev.elapsed_s).toFixed(1)}s | rem=${remTxt} | ${suffix}`;
+      }
+    } else if (t === "action_dispatched") {
+      state.lastDispatchedAction = ev;
+      if (state.pinnedLive && state.viewMode === "live") {
+        renderArcadeOverlay();
+      }
+    } else if (t === "reflex_tick") {
+      state.liveDetections = ev;
+      if (state.pinnedLive && state.viewMode === "live") {
+        renderArcadeOverlay();
+      }
+    } else if (t === "strategy_updated") {
+      state.activeStrategy = ev.strategy;
+      if (ev.playbook) state.playbook = ev.playbook;
+      setRunPill(`REFLEX: ${ev.strategy.strategy_name}`, "ok");
+      logEvent(`Coach strategy #${ev.strategy.attempt_index}: ${ev.strategy.strategy_name} — ${ev.strategy.hypothesis}`, "ok");
+      renderMemoryPane();
+    } else if (t === "reflex_attempt_ended") {
+      state.reflexAttempts.push(ev.outcome);
+      state.activeStrategy = null;
+      if (ev.playbook) state.playbook = ev.playbook;
+      logEvent(`Attempt #${ev.outcome.attempt_index} ended (${ev.outcome.end_trigger}, ${ev.outcome.duration_s}s, mean=${ev.outcome.mean_tick_ms}ms)`, "info");
+      renderMemoryPane();
+    } else if (t === "batch_progress") {
+      setBatchPill(ev);
+      logEvent(`Batch T${ev.turn_index}: step ${ev.step}/${ev.total} · ${ev.action}`, "info");
+    } else if (t === "batch_completed") {
+      setBatchPill(null);
+      const be = ev.batch_execution;
+      if (be && state.turns.has(be.turn_index)) {
+        const entry = state.turns.get(be.turn_index);
+        if (entry && entry.record) entry.record.batch_execution = be;
+      }
+      logEvent(
+        `Batch T${be?.turn_index ?? "?"} ${be?.aborted ? `ABORTED (${be.abort_reason})` : "COMPLETED"}: ${(be?.executed_steps || []).length}/${(be?.expanded_steps || []).length} steps (${be?.duration_s ?? "?"}s)`,
+        be?.aborted ? "err" : "ok"
+      );
+      renderAll();
+    } else if (t === "fsm_state") {
+      setFsmPill(ev.state, (ev.state.startsWith("PLAY_") || ev.state === "HUMAN") ? "ok" : "warn");
+      logEvent(`FSM -> ${ev.state}${ev.info ? " " + JSON.stringify(ev.info) : ""}`, "info");
+    } else if (t === "calibration_ready") {
+      state.calibration = ev.calibration;
+      const gt = ev.calibration?.game_type || "?";
+      const sch = ev.calibration?.controller_config?.movement_scheme || "?";
+      logEvent(`Calibrated: ${gt} | scheme=${sch} | obs=${ev.calibration?.world_spec?.observables?.length ?? 0} | entities=${ev.calibration?.world_spec?.entities?.length ?? 0}`, "ok");
+      renderAll();
+    } else if (t === "arcade_frame") {
+      state.liveFrameUrl = `data:image/jpeg;base64,${ev.image_b64}`;
+      if (state.pinnedLive && state.viewMode === "live" && !state.running) {
+        renderArcadeScreen();
+      }
+    } else if (t === "turn_started") {
+      state.turns.set(ev.turn_index, ev);
+      setRunPill(`THINKING (T${ev.turn_index})`, "warn");
+      logEvent(
+        `Turn ${ev.turn_index} -> AI (${ev.latest_message_role}, hist=${ev.history_turns_sent}t/${ev.history_images_sent}img${ev.wrap_up_active ? ", WRAP-UP" : ""})`,
+        "info"
+      );
+      rebuildTimeline();
+      renderAll();
+    } else if (t === "turn_completed") {
+      const rec = ev.record;
+      state.turns.set(rec.turn_index, {
+        turn_index: rec.turn_index,
+        record: rec,
+        raw_image_b64: ev.raw_image_b64,
+        sent_image_b64: ev.sent_image_b64,
+      });
+      if (ev.playbook) state.playbook = ev.playbook;
+      const note = rec.sent_to_ai?.note_taken;
+      setRunPill(`LIVE: ${rec.parsed_action.tool}`, "ok");
+      logEvent(
+        `Turn ${rec.turn_index} <- ${rec.parsed_action.tool} (${rec.ai_response.latency_s}s, prompt=${rec.ai_response.usage?.prompt_tokens ?? "?"})` +
+        (note ? ` + note[${note.category}]` : ""),
+        "ok"
+      );
+      rebuildTimeline();
+      renderAll();
+    } else if (t === "synthesis_started") {
+      setRunPill(`SYNTHESIZING (${ev.thinking_level})...`, "warn");
+      logEvent(`Memory synthesis started (${ev.trigger}, thinking=${ev.thinking_level})`, "info");
+    } else if (t === "memory_updated") {
+      state.playbook = ev.playbook;
+      state.syntheses.push(ev.synthesis);
+      setRunPill(`PLAYBOOK v${ev.playbook.version}`, "ok");
+      logEvent(`Playbook updated to v${ev.playbook.version} (${ev.synthesis.latency_s}s, merged ${ev.synthesis.notes_merged} notes)`, "ok");
+      renderAll();
+    } else if (t === "session_error") {
+      state.running = false;
+      state.error = ev.error;
+      setRunPill(`FAIL-CLOSED`, "err");
+      el("startBtn").disabled = false;
+      el("stopBtn").disabled = true;
+      el("synthBtn").disabled = true;
+      updateContinueBtn();
+      logEvent(`FAIL-CLOSED [${ev.error.stage}]: ${ev.error.message}`, "err");
+      renderErrorBox();
+      switchTab("errors");
+      refreshRunsList();
+    } else if (t === "session_ended") {
+      state.running = false;
+      state.summary = ev.summary || null;
+      setFsmPill("IDLE");
+      setBatchPill(null);
+      setRunPill(`ENDED: ${ev.status.toUpperCase()}`, ev.status === "completed" ? "ok" : "warn");
+      el("startBtn").disabled = false;
+      el("stopBtn").disabled = true;
+      el("synthBtn").disabled = true;
+      updateContinueBtn();
+      logEvent(`Session ended: ${ev.status} (${ev.turns_completed} turns)`, "info");
+      renderAll();
+      if (state.summary) switchTab("response");
+      refreshRunsList();
+    }
+  };
+  ws.onclose = () => setTimeout(connectWs, 1500);
+}
+
+try {
+  const savedUrl = localStorage.getItem("gga_server_url");
+  if (savedUrl && savedUrl.trim()) {
+    el("serverUrl").value = savedUrl.trim();
+  }
+} catch (_) {}
+syncEndpointPresetDropdown();
+checkStatus();
+refreshRunsList();
+connectWs();
+</script>
+</body>
+</html>

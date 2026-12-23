@@ -1,0 +1,101 @@
+<span class="ctrl" id="modelPickerCtrl" style="display:none;">
+  <label>Model</label>
+  <select id="modelSelect" title="LM Studio model to route requests to" style="max-width:230px;">
+    <option value="">auto (single loaded model)</option>
+  </select>
+</span>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let modelCache = null;
+
+  async function refreshModelPicker() {
+    const ctrl = $("modelPickerCtrl");
+    const sel = $("modelSelect");
+    if (!ctrl || !sel) return;
+    sel.innerHTML = '<option value="">auto (single loaded model)</option>';
+    const base = $("serverUrl").value.trim();
+    if (!/^https?:\/\//.test(base)) { ctrl.style.display = "none"; modelCache = null; return; }
+    try {
+      const res = await fetch(`/api/models?server_url=${encodeURIComponent(base)}`);
+      const payload = await res.json();
+      if (!res.ok || !payload.ok) { ctrl.style.display = "none"; modelCache = null; return; }
+      modelCache = payload;
+      const models = [...payload.models].sort((a, b) => (b.loaded ? 1 : 0) - (a.loaded ? 1 : 0));
+      for (const m of models) {
+        const opt = document.createElement("option");
+        opt.value = m.key;
+        opt.textContent = (m.display_name || m.key)
+          + (payload.native ? (m.loaded ? " • loaded" : " (unloaded)") : "");
+        sel.appendChild(opt);
+      }
+      ctrl.style.display = "flex";
+      if (!payload.native) {
+        sel.value = "";
+        sel.disabled = true;
+        sel.title = "This endpoint does not report load state; leave on auto.";
+        sel.style.opacity = "0.6";
+      } else {
+        sel.disabled = false;
+        sel.style.opacity = "";
+        sel.title = "LM Studio model to route requests to. Check taps it with a 1-token completion: confirms it is servable and JIT-loads it on demand if unloaded (loaded-state reporting is unreliable for GGUF runtime loads).";
+      }
+    } catch (e) {
+      ctrl.style.display = "none";
+      modelCache = null;
+    }
+  }
+
+  // Scope the picker into the existing flows: against a native LM Studio catalog, route BOTH
+  // the server Check (/api/status) and the session start (/api/session/start) by the selected
+  // model_id. Status calls also request tap=1 (a 1-token completion that confirms the model
+  // and triggers JIT loading), suppressed while a session is running so checks never compete
+  // with live gameplay.
+  const _fetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    try {
+      const url = typeof input === "string" ? input : (input && input.url) || "";
+      const method = String((init && init.method) || "GET").toUpperCase();
+      const sel = $("modelSelect");
+      if (sel && sel.value && modelCache && modelCache.native) {
+        if (method === "POST" && url.includes("/api/session/start") && init && typeof init.body === "string") {
+          const body = JSON.parse(init.body);
+          body.model_id = sel.value;
+          body.provider = "lmstudio";
+          init = { ...init, body: JSON.stringify(body) };
+        } else if (method === "GET" && url.includes("/api/status")) {
+          const running = typeof state !== "undefined" && state && state.running;
+          const sep = url.includes("?") ? "&" : "?";
+          const tap = running ? "" : "&tap=1";
+          input = `${url}${sep}model_id=${encodeURIComponent(sel.value)}&provider=lmstudio${tap}`;
+        }
+      }
+    } catch (e) { /* leave the request untouched */ }
+    return _fetch(input, init);
+  };
+
+  // HistImgs lift: index.html pins HistImgs=3; the harness default is now 8 (12 tolerated
+  // for puzzle-heavy games). Only touch an untouched field, and run as early as possible.
+  function liftHistDefault() {
+    const hist = $("maxHistImages");
+    if (!hist) return;
+    if (hist.value === "3" && !hist.dataset.userTouched) {
+      hist.value = "8";
+    }
+    hist.addEventListener("input", () => { hist.dataset.userTouched = "1"; });
+  }
+
+  function onReady(fn) {
+    if (document.readyState !== "loading") fn();
+    else document.addEventListener("DOMContentLoaded", fn);
+  }
+
+  onReady(() => {
+    $("checkServerBtn").addEventListener("click", () => setTimeout(refreshModelPicker, 300));
+    $("serverUrl").addEventListener("change", refreshModelPicker);
+    $("serverPreset").addEventListener("change", () => setTimeout(refreshModelPicker, 150));
+    refreshModelPicker();
+    liftHistDefault();
+  });
+})();
+</script>
